@@ -1,0 +1,4 @@
+# Pin a release tag instead of :latest if you want reproducible builds.
+build_from:
+  aarch64: ghcr.io/sdr-enthusiasts/docker-adsb-ultrafeeder:latest
+  amd64: ghcr.io/sdr-enthusiasts/docker-adsb-ultrafeeder:latest

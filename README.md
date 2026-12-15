@@ -20,6 +20,7 @@ A blueprint and the tooling to build identical, low-maintenance 1090 MHz feeder 
 2. [`docs/02-software-architecture.md`](docs/02-software-architecture.md): adsb.im vs this stack, multi-aggregator feeding, commercial free tiers, bandwidth
 3. [`docs/03-fleet-management.md`](docs/03-fleet-management.md): golden image, Ansible, resilience layers, Tailscale
 4. [`docs/04-prototype-test-plan.md`](docs/04-prototype-test-plan.md): exact bench commands, pass criteria, go/no-go
+5. [`docs/05-home-assistant-os.md`](docs/05-home-assistant-os.md): existing Home Assistant OS boxes (add-on, or a separate node that HA reads)
 
 ## Layout
 
@@ -31,6 +32,7 @@ node/
   bin/                   adsb-render, adsb-health, adsb-update, adsb-personalize, adsb-sanitize
   systemd/               health + update timers, first-boot personalisation
 ansible/                 fleet converge playbook and inventory example
+ha-addon/                Home Assistant OS add-on (experimental, untested on HAOS)
 scripts/bench-check.sh   automated bench verification
 ```
 
@@ -45,4 +47,4 @@ sudo ./node/provision.sh && sudo reboot
 
 ## Status
 
-Validated here: shell syntax, shellcheck, yamllint, `ansible-playbook --syntax-check`, `docker compose config`, and the config renderer against sample input. **Not yet run on real hardware**; the bench test plan is how that happens. Numbers marked *estimate* in the docs are mine, not measurements.
+Validated here: shell syntax, shellcheck, yamllint, `ansible-playbook --syntax-check`, `docker compose config`, and the config renderer against sample input. The HA add-on's option translation was run against sample options. **Not yet run on real hardware** (including HAOS); the bench test plan is how that happens. Numbers marked *estimate* in the docs are mine, not measurements.

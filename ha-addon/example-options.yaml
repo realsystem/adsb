@@ -1,0 +1,13 @@
+# Paste into the add-on's Configuration tab (YAML mode).
+mlat_user: home-ha
+latitude: 0.0
+longitude: 0.0
+altitude_m: 0
+timezone: America/Los_Angeles
+gain: auto
+bias_tee: false
+feed_adsbfi: true
+feed_airplaneslive: true
+feed_adsblol: true
+mlat: true
+beast_reduce_interval: 0.5
