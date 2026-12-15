@@ -1,0 +1,75 @@
+# ADS-B feeder node: ultrafeeder (readsb + tar1090 + graphs1090 + mlat clients)
+# plus optional commercial feeders enabled through COMPOSE_PROFILES in .env.
+#
+# Generated companions (written by node/bin/adsb-render.sh, never edit by hand):
+#   .env              compose variables (TZ, ports, profiles, keys)
+#   ultrafeeder.env   ultrafeeder settings; only variables that are set appear
+#                     here, so unset options never reach the container as ""
+name: adsb
+
+services:
+  ultrafeeder:
+    image: ghcr.io/sdr-enthusiasts/docker-adsb-ultrafeeder:latest
+    container_name: ultrafeeder
+    hostname: ultrafeeder
+    restart: unless-stopped
+    device_cgroup_rules:
+      - "c 189:* rwm"
+    ports:
+      - "8080:80"        # tar1090 map + graphs1090 (reach it over the tailnet)
+    env_file:
+      - ./ultrafeeder.env
+    environment:
+      - TZ=${FEEDER_TZ}
+      - READSB_DEVICE_TYPE=rtlsdr
+      - READSB_RX_LOCATION_ACCURACY=2
+      - READSB_STATS_RANGE=true
+      - UPDATE_TAR1090=true
+      - TAR1090_DISABLEIPV6=true
+      - MAX_GLOBE_HISTORY=1
+    volumes:
+      - /dev/bus/usb:/dev/bus/usb
+      - /proc/diskstats:/proc/diskstats:ro
+      # graphs1090 round-robin data; small, batched writes. Remove this line
+      # to keep graphs in RAM only (they are lost on reboot).
+      - ./ultrafeeder/graphs1090:/var/lib/collectd
+    tmpfs:
+      - /run:exec,size=256M
+      - /tmp:size=128M
+      - /var/log:size=32M
+      - /var/globe_history:size=96M   # tar1090 history kept in RAM, not on the SD card
+
+  piaware:
+    profiles: ["piaware"]
+    image: ghcr.io/sdr-enthusiasts/docker-piaware:latest
+    container_name: piaware
+    restart: unless-stopped
+    depends_on:
+      - ultrafeeder
+    ports:
+      - "8081:8080"
+    environment:
+      - TZ=${FEEDER_TZ}
+      - BEASTHOST=ultrafeeder
+      - MLAT_RESULTS_BEASTHOST=ultrafeeder
+      - MLAT_RESULTS_BEASTPORT=31004
+      - FEEDER_ID=${PIAWARE_FEEDER_ID:-}
+    tmpfs:
+      - /run:exec,size=64M
+      - /var/log
+
+  fr24:
+    profiles: ["fr24"]
+    image: ghcr.io/sdr-enthusiasts/docker-flightradar24:latest
+    container_name: fr24
+    restart: unless-stopped
+    depends_on:
+      - ultrafeeder
+    ports:
+      - "8754:8754"
+    environment:
+      - TZ=${FEEDER_TZ}
+      - BEASTHOST=ultrafeeder
+      - FR24KEY=${FR24_SHARING_KEY:-}
+    tmpfs:
+      - /var/log

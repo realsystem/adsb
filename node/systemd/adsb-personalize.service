@@ -1,0 +1,15 @@
+[Unit]
+Description=ADS-B node first-boot personalisation
+# Runs only when a per-node env file has been dropped on the boot partition.
+ConditionPathExists=|/boot/firmware/adsb-node.env
+ConditionPathExists=|/boot/adsb-node.env
+After=network-online.target time-sync.target docker.service
+Wants=network-online.target time-sync.target
+
+[Service]
+Type=oneshot
+ExecStart=/usr/local/sbin/adsb-personalize
+TimeoutStartSec=15min
+
+[Install]
+WantedBy=multi-user.target

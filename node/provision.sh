@@ -1,0 +1,128 @@
+#!/usr/bin/env bash
+# Idempotent node provisioning for Raspberry Pi OS Lite (Bookworm, 64-bit
+# recommended) or any Debian-based system.
+#
+#   sudo ./node/provision.sh                 configure this box as a node
+#                                            (uses /etc/adsb-node.conf if present)
+#   sudo GOLDEN=1 ./node/provision.sh        build a golden image: install
+#                                            everything, configure nothing
+#                                            per-node, arm first-boot personalise
+#
+# Safe to re-run; Ansible runs it for fleet-wide convergence.
+set -euo pipefail
+
+[[ $EUID -eq 0 ]] || { echo "run as root (sudo)" >&2; exit 1; }
+REPO_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+ADSB_DIR=/opt/adsb
+GOLDEN="${GOLDEN:-0}"
+export DEBIAN_FRONTEND=noninteractive
+say() { printf '\n==> %s\n' "$*"; }
+
+say "packages"
+apt-get update -qq
+apt-get install -y -qq ca-certificates curl jq git rtl-sdr vnstat \
+  unattended-upgrades zram-tools >/dev/null
+
+say "RTL-SDR: keep the kernel DVB drivers off the dongle, allow non-root USB access"
+cat > /etc/modprobe.d/blacklist-rtlsdr.conf <<'EOF'
+blacklist dvb_usb_rtl28xxu
+blacklist rtl2832
+blacklist rtl2830
+blacklist rtl2832_sdr
+blacklist r820t
+blacklist dvb_usb_v2
+blacklist dvb_core
+EOF
+cat > /etc/udev/rules.d/20-rtlsdr.rules <<'EOF'
+SUBSYSTEM=="usb", ATTRS{idVendor}=="0bda", ATTRS{idProduct}=="2832", MODE="0666", GROUP="plugdev"
+SUBSYSTEM=="usb", ATTRS{idVendor}=="0bda", ATTRS{idProduct}=="2838", MODE="0666", GROUP="plugdev"
+EOF
+udevadm control --reload-rules || true
+for m in dvb_usb_rtl28xxu rtl2832 rtl2832_sdr r820t; do modprobe -r "$m" 2>/dev/null || true; done
+
+say "write minimisation: volatile journal, zram swap instead of an SD swapfile, noatime"
+install -d /etc/systemd/journald.conf.d
+cat > /etc/systemd/journald.conf.d/adsb.conf <<'EOF'
+[Journal]
+Storage=volatile
+RuntimeMaxUse=32M
+EOF
+systemctl restart systemd-journald || true
+if systemctl list-unit-files dphys-swapfile.service >/dev/null 2>&1; then
+  systemctl disable --now dphys-swapfile 2>/dev/null || true
+fi
+cat > /etc/default/zramswap <<'EOF'
+ALGO=zstd
+PERCENT=60
+PRIORITY=100
+EOF
+systemctl enable --now zramswap 2>/dev/null || true
+sed -i -E '/\sext4\s/ { /noatime/! s/(\sext4\s+)(\S+)/\1\2,noatime/ }' /etc/fstab
+
+say "hardware watchdog via systemd (Pi SoC watchdog max is ~15 s)"
+install -d /etc/systemd/system.conf.d
+cat > /etc/systemd/system.conf.d/watchdog.conf <<'EOF'
+[Manager]
+RuntimeWatchdogSec=15
+RebootWatchdogSec=5min
+ShutdownWatchdogSec=5min
+EOF
+
+say "unattended OS security updates (containers are refreshed by adsb-update.timer)"
+cat > /etc/apt/apt.conf.d/52adsb-unattended <<'EOF'
+Unattended-Upgrade::Automatic-Reboot "true";
+Unattended-Upgrade::Automatic-Reboot-WithUsers "true";
+Unattended-Upgrade::Automatic-Reboot-Time "04:30";
+Unattended-Upgrade::Remove-Unused-Dependencies "true";
+EOF
+cat > /etc/apt/apt.conf.d/20auto-upgrades <<'EOF'
+APT::Periodic::Update-Package-Lists "1";
+APT::Periodic::Unattended-Upgrade "1";
+EOF
+
+say "Docker (logs go to the volatile journal, not the SD card)"
+if ! command -v docker >/dev/null; then
+  curl -fsSL https://get.docker.com | sh
+fi
+install -d /etc/docker
+cat > /etc/docker/daemon.json <<'EOF'
+{
+  "log-driver": "journald"
+}
+EOF
+systemctl enable --now docker
+systemctl restart docker
+
+say "Tailscale"
+if ! command -v tailscale >/dev/null; then
+  curl -fsSL https://tailscale.com/install.sh | sh
+fi
+systemctl enable --now tailscaled
+
+say "install node files"
+install -d "$ADSB_DIR"
+install -m 0644 "$REPO_DIR/node/docker-compose.yml" "$ADSB_DIR/docker-compose.yml"
+for f in adsb-render adsb-health adsb-update adsb-personalize adsb-sanitize; do
+  install -m 0755 "$REPO_DIR/node/bin/$f.sh" "/usr/local/sbin/$f"
+done
+install -m 0644 "$REPO_DIR"/node/systemd/*.service "$REPO_DIR"/node/systemd/*.timer /etc/systemd/system/
+systemctl daemon-reload
+systemctl enable adsb-health.timer adsb-update.timer
+systemctl enable adsb-personalize.service   # no-op at boot unless a node env file is present on the boot partition
+
+if [[ "$GOLDEN" == "1" ]]; then
+  say "pre-pulling every image so first boot of each clone only fetches deltas"
+  touch "$ADSB_DIR/.env" "$ADSB_DIR/ultrafeeder.env"
+  (cd "$ADSB_DIR" && COMPOSE_PROFILES=piaware,fr24 docker compose pull --quiet)
+  say "golden image prepared. Next: sudo adsb-sanitize   (powers the Pi off), then image the card."
+  exit 0
+fi
+
+if [[ -r /etc/adsb-node.conf ]]; then
+  say "render config and start the stack"
+  /usr/local/sbin/adsb-render /etc/adsb-node.conf
+  (cd "$ADSB_DIR" && docker compose pull --quiet && docker compose up -d --remove-orphans)
+else
+  say "no /etc/adsb-node.conf yet: copy node/node.env.example there, fill it in, re-run"
+fi
+say "done"

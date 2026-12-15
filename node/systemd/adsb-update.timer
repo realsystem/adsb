@@ -1,0 +1,11 @@
+[Unit]
+Description=Weekly ADS-B container refresh
+
+[Timer]
+OnCalendar=Sun 03:00
+# Spread the fleet over 6 hours so a bad upstream image never hits every site at once.
+RandomizedDelaySec=6h
+Persistent=true
+
+[Install]
+WantedBy=timers.target

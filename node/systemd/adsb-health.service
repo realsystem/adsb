@@ -1,0 +1,7 @@
+[Unit]
+Description=ADS-B node health check and self-heal
+After=docker.service
+
+[Service]
+Type=oneshot
+ExecStart=/usr/local/sbin/adsb-health

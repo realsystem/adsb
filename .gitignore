@@ -1,0 +1,10 @@
+# Never commit filled-in node configs, keys or images.
+*.env
+!node/node.env.example
+adsb-node.conf
+*.img
+*.img.gz
+*.vault
+ansible/inventory.ini
+ansible/host_vars/
+ansible/group_vars/
