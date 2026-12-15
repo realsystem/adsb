@@ -1,6 +1,6 @@
 # 4. Prototype test plan (bench, using your current RTL-SDR)
 
-Goal: decide, with numbers, whether to order the fleet hardware. Do the steps in order; each has a pass criterion. `scripts/bench-check.sh` automates the checks marked **(auto)**.
+Goal: decide, with numbers, whether to order the fleet hardware. Using a Windows PC as the bench instead? See docs/06 section 6.6 for the mapping. Do the steps in order; each has a pass criterion. `scripts/bench-check.sh` automates the checks marked **(auto)**.
 
 **What the bench can and cannot prove.** On a Pi Zero 2 W it validates everything: RAM, power, thermals, USB, MLAT. On a different board (a Pi 4, a laptop) the RF, gain, MLAT and bandwidth results still hold, but the RAM, power and temperature numbers do not, so rerun steps 8-9 on a Zero 2 W before you order in bulk. Thresholds below are my starting points; tune them to your local traffic.
 

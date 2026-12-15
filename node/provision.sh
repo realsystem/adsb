@@ -15,14 +15,21 @@ set -euo pipefail
 REPO_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 ADSB_DIR=/opt/adsb
 GOLDEN="${GOLDEN:-0}"
+# WSL2 profile (Windows PC, see docs/06): no hardware watchdog, zram, kernel
+# module blacklist, auto-reboots or Tailscale (use the Windows Tailscale app).
+WSL=0
+grep -qi microsoft /proc/version 2>/dev/null && WSL=1
 export DEBIAN_FRONTEND=noninteractive
 say() { printf '\n==> %s\n' "$*"; }
 
 say "packages"
 apt-get update -qq
-apt-get install -y -qq ca-certificates curl jq git rtl-sdr vnstat \
-  unattended-upgrades zram-tools >/dev/null
+apt-get install -y -qq ca-certificates curl jq git rtl-sdr vnstat usbutils >/dev/null
+if [[ "$WSL" != 1 ]]; then
+  apt-get install -y -qq unattended-upgrades zram-tools >/dev/null
+fi
 
+if [[ "$WSL" != 1 ]]; then
 say "RTL-SDR: keep the kernel DVB drivers off the dongle, allow non-root USB access"
 cat > /etc/modprobe.d/blacklist-rtlsdr.conf <<'EOF'
 blacklist dvb_usb_rtl28xxu
@@ -79,6 +86,7 @@ cat > /etc/apt/apt.conf.d/20auto-upgrades <<'EOF'
 APT::Periodic::Update-Package-Lists "1";
 APT::Periodic::Unattended-Upgrade "1";
 EOF
+fi
 
 say "Docker (logs go to the volatile journal, not the SD card)"
 if ! command -v docker >/dev/null; then
@@ -93,11 +101,13 @@ EOF
 systemctl enable --now docker
 systemctl restart docker
 
+if [[ "$WSL" != 1 ]]; then
 say "Tailscale"
 if ! command -v tailscale >/dev/null; then
   curl -fsSL https://tailscale.com/install.sh | sh
 fi
 systemctl enable --now tailscaled
+fi
 
 say "install node files"
 install -d "$ADSB_DIR"
@@ -108,7 +118,9 @@ done
 install -m 0644 "$REPO_DIR"/node/systemd/*.service "$REPO_DIR"/node/systemd/*.timer /etc/systemd/system/
 systemctl daemon-reload
 systemctl enable adsb-health.timer adsb-update.timer
-systemctl enable adsb-personalize.service   # no-op at boot unless a node env file is present on the boot partition
+if [[ "$WSL" != 1 ]]; then
+  systemctl enable adsb-personalize.service   # no-op at boot unless a node env file is present on the boot partition
+fi
 
 if [[ "$GOLDEN" == "1" ]]; then
   say "pre-pulling every image so first boot of each clone only fetches deltas"

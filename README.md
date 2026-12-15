@@ -21,6 +21,7 @@ A blueprint and the tooling to build identical, low-maintenance 1090 MHz feeder 
 3. [`docs/03-fleet-management.md`](docs/03-fleet-management.md): golden image, Ansible, resilience layers, Tailscale
 4. [`docs/04-prototype-test-plan.md`](docs/04-prototype-test-plan.md): exact bench commands, pass criteria, go/no-go
 5. [`docs/05-home-assistant-os.md`](docs/05-home-assistant-os.md): existing Home Assistant OS boxes (add-on, or a separate node that HA reads)
+6. [`docs/06-windows.md`](docs/06-windows.md): an RTL-SDR on a Windows PC (WSL2 + usbipd-win; also a handy prototype bench)
 
 ## Layout
 
@@ -33,6 +34,7 @@ node/
   systemd/               health + update timers, first-boot personalisation
 ansible/                 fleet converge playbook and inventory example
 ha-addon/                Home Assistant OS add-on (experimental, untested on HAOS)
+windows/                 Windows PC installer, watcher, uninstaller (WSL2 + usbipd-win; scripts not parser-checked)
 scripts/bench-check.sh   automated bench verification
 ```
 
@@ -47,4 +49,4 @@ sudo ./node/provision.sh && sudo reboot
 
 ## Status
 
-Validated here: shell syntax, shellcheck, yamllint, `ansible-playbook --syntax-check`, `docker compose config`, and the config renderer against sample input. The HA add-on's option translation was run against sample options. **Not yet run on real hardware** (including HAOS); the bench test plan is how that happens. Numbers marked *estimate* in the docs are mine, not measurements.
+Validated here: shell syntax, shellcheck, yamllint, `ansible-playbook --syntax-check`, `docker compose config`, and the config renderer against sample input. The HA add-on's option translation was run against sample options. The Windows PowerShell scripts have only been read through, not parsed or run. **Not yet run on real hardware** (including HAOS); the bench test plan is how that happens. Numbers marked *estimate* in the docs are mine, not measurements.

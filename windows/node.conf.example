@@ -1,0 +1,30 @@
+# Windows/WSL node settings. Copy to windows\node.conf and edit.
+# Same keys as node/node.env.example (the Linux renderer reads this file as-is).
+# Never commit the filled-in copy.
+
+NODE_NAME=adsb-pc
+MLAT_USER=home-pc               # public label on aggregator maps; A-Z a-z 0-9 - _ only
+FEEDER_TZ=America/Los_Angeles
+
+# Antenna position. MLAT needs these to be accurate.
+FEEDER_LAT=0.00000
+FEEDER_LON=0.00000
+FEEDER_ALT_M=0                  # metres above MEAN SEA LEVEL (ground elevation + mast height)
+
+SDR_GAIN=auto
+SDR_PPM=
+SDR_SERIAL=
+SDR_BIASTEE=false               # true only when a bias-tee LNA is attached
+
+FEED_ADSBFI=1
+FEED_AIRPLANESLIVE=1
+FEED_ADSBLOL=1
+MLAT_ENABLE=1
+BEAST_REDUCE_INTERVAL=0.5       # raise on metered links (see docs/02)
+AUTO_UPDATE=1
+
+# Commercial feeders (optional; see docs/02 for how to obtain the id and key)
+ENABLE_PIAWARE=0
+PIAWARE_FEEDER_ID=
+ENABLE_FR24=0
+FR24_SHARING_KEY=

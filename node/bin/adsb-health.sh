@@ -43,6 +43,10 @@ log "failure count $fails"
 if (( fails == 3 )); then
   log "restarting stack"
   (cd "$ADSB_DIR" && docker compose restart) || true
+elif (( fails >= 6 )) && grep -qi microsoft /proc/version 2>/dev/null; then
+  # WSL: a reboot here would only stop the distro. The Windows watcher
+  # (windows/adsb-watch.ps1) owns USB re-attach and WSL restarts.
+  log "still failing under WSL; leaving recovery to the Windows watcher"
 elif (( fails >= 6 )); then
   now=$(date +%s)
   # keep only reboot timestamps from the last 24 h
