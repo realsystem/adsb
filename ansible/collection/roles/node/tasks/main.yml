@@ -33,14 +33,15 @@
 
 - name: Create the directories
   ansible.builtin.file:
-    path: "{{ item }}"
+    path: "{{ item.path }}"
     state: directory
     owner: root
     group: root
-    mode: "0755"
+    mode: "{{ item.mode }}"
   loop:
-    - "{{ adsb_checkout_dir | dirname }}"
-    - "{{ adsb__state_file | dirname }}"
+    - {path: "{{ adsb_checkout_dir | dirname }}", mode: "0755"}
+    - {path: "{{ adsb__state_file | dirname }}", mode: "0700"}      # shared with the other realsystem roles: the same mode in all
+  loop_control: {label: "{{ item.path }}"}
 
 # Without force: local changes in the checkout stop the run.
 - name: Fetch the repository
