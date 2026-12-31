@@ -48,6 +48,12 @@ flag FEED_ADSBLOL 1        && add_target adsblol       in.adsb.lol         30004
 profiles=()
 if flag ENABLE_PIAWARE; then cfg+="mlathub,piaware,30105,beast_in;"; profiles+=(piaware); fi
 if flag ENABLE_FR24;    then profiles+=(fr24); fi
+# Beast data from a receiver elsewhere (host:port) instead of a USB radio here.
+source="$(get NETWORK_SOURCE)"
+if [[ -n "$source" ]]; then
+  [[ "$source" =~ ^[A-Za-z0-9.-]+:[0-9]+$ ]] || { echo "adsb-render: NETWORK_SOURCE must be host:port" >&2; exit 1; }
+  cfg+="adsb,${source%:*},${source##*:},beast_in;"
+fi
 cfg="${cfg%;}"
 
 install -d -m 0755 "$ADSB_DIR" "$ADSB_DIR/ultrafeeder/graphs1090"
@@ -59,6 +65,23 @@ umask 077
   echo "COMPOSE_PROFILES=$(IFS=,; echo "${profiles[*]:-}")"
   echo "PIAWARE_FEEDER_ID=$(get PIAWARE_FEEDER_ID)"
   echo "FR24_SHARING_KEY=$(get FR24_SHARING_KEY)"
+  # Optional overrides: written only when set, docker-compose.yml has the defaults.
+  for k in ULTRAFEEDER_IMAGE PIAWARE_IMAGE FR24_IMAGE WEB_BIND WEB_PORT PIAWARE_PORT FR24_PORT \
+           CPU_LIMIT CPU_SHARES MEMORY_LIMIT UPDATE_TAR1090; do
+    if [[ -n "$(get "$k")" ]]; then echo "$k=$(get "$k")"; fi
+  done
+  # Shared host: adsb-radio looks the radio up and passes its device in USB_DEVICE.
+  if flag SHARED_HOST; then
+    if [[ -n "${USB_DEVICE:-}" && -z "$source" ]]; then
+      echo "COMPOSE_FILE=docker-compose.yml:docker-compose.shared.yml:docker-compose.radio.yml"
+      echo "USB_DEVICE=$USB_DEVICE"
+    else
+      echo "COMPOSE_FILE=docker-compose.yml:docker-compose.shared.yml"
+      echo "RADIO_TYPE="
+    fi
+  elif [[ -n "$source" ]]; then
+    echo "RADIO_TYPE="
+  fi
 } > "$ADSB_DIR/.env.new"
 mv "$ADSB_DIR/.env.new" "$ADSB_DIR/.env"
 

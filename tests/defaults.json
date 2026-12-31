@@ -1,0 +1,97 @@
+{
+  "fr24": {
+    "container_name": "fr24",
+    "device_cgroup_rules": null,
+    "devices": null,
+    "environment": {
+      "BEASTHOST": "ultrafeeder",
+      "FR24KEY": "",
+      "TZ": "America/Los_Angeles"
+    },
+    "image": "ghcr.io/sdr-enthusiasts/docker-flightradar24:latest",
+    "limits": [
+      0,
+      0,
+      "0"
+    ],
+    "ports": [
+      "8754:8754 "
+    ],
+    "restart": "unless-stopped",
+    "tmpfs": [
+      "/var/log"
+    ],
+    "volumes": []
+  },
+  "piaware": {
+    "container_name": "piaware",
+    "device_cgroup_rules": null,
+    "devices": null,
+    "environment": {
+      "BEASTHOST": "ultrafeeder",
+      "FEEDER_ID": "",
+      "MLAT_RESULTS_BEASTHOST": "ultrafeeder",
+      "MLAT_RESULTS_BEASTPORT": "31004",
+      "TZ": "America/Los_Angeles"
+    },
+    "image": "ghcr.io/sdr-enthusiasts/docker-piaware:latest",
+    "limits": [
+      0,
+      0,
+      "0"
+    ],
+    "ports": [
+      "8081:8080 "
+    ],
+    "restart": "unless-stopped",
+    "tmpfs": [
+      "/run:exec,size=64M",
+      "/var/log"
+    ],
+    "volumes": []
+  },
+  "ultrafeeder": {
+    "container_name": "ultrafeeder",
+    "device_cgroup_rules": [
+      "c 189:* rwm"
+    ],
+    "devices": null,
+    "environment": {
+      "MAX_GLOBE_HISTORY": "1",
+      "MLAT_USER": "site01",
+      "READSB_ALT": "0m",
+      "READSB_DEVICE_TYPE": "rtlsdr",
+      "READSB_GAIN": "auto",
+      "READSB_LAT": "0.00000",
+      "READSB_LON": "0.00000",
+      "READSB_NET_BEAST_REDUCE_INTERVAL": "0.5",
+      "READSB_RX_LOCATION_ACCURACY": "2",
+      "READSB_STATS_RANGE": "true",
+      "TAR1090_DISABLEIPV6": "true",
+      "TZ": "America/Los_Angeles",
+      "ULTRAFEEDER_CONFIG": "adsb,feed.adsb.fi,30004,beast_reduce_plus_out;mlat,feed.adsb.fi,31090,39000;adsb,feed.airplanes.live,30004,beast_reduce_plus_out;mlat,feed.airplanes.live,31090,39001;adsb,in.adsb.lol,30004,beast_reduce_plus_out;mlat,in.adsb.lol,31090,39002;mlathub,piaware,30105,beast_in",
+      "UPDATE_TAR1090": "true"
+    },
+    "image": "ghcr.io/sdr-enthusiasts/docker-adsb-ultrafeeder:latest",
+    "limits": [
+      0,
+      0,
+      "0"
+    ],
+    "ports": [
+      "8080:80 "
+    ],
+    "restart": "unless-stopped",
+    "tmpfs": [
+      "/run:exec,size=256M",
+      "/tmp:size=128M",
+      "/var/log:size=32M",
+      "/var/globe_history:size=96M"
+    ],
+    "volumes": [
+      "/dev/bus/usb:/dev/bus/usb",
+      "/proc/diskstats:/proc/diskstats",
+      "./ultrafeeder/graphs1090:/var/lib/collectd"
+    ]
+  }
+}

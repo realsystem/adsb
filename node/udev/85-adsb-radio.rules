@@ -1,0 +1,3 @@
+# Shared host only: when an RTL-SDR is plugged in, adsb-radio.service checks whether it is this
+# node's radio. Other USB devices do not match.
+ACTION=="add", SUBSYSTEM=="usb", ENV{DEVTYPE}=="usb_device", ATTR{idVendor}=="0bda", ATTR{idProduct}=="2832|2838", TAG+="systemd", ENV{SYSTEMD_WANTS}+="adsb-radio.service"

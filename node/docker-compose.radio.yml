@@ -1,0 +1,6 @@
+# Shared host, radio plugged in: exactly this one USB device. adsb-radio finds it by
+# serial number and renews it when the device number changes (replug, reboot).
+services:
+  ultrafeeder:
+    devices:
+      - "${USB_DEVICE}:${USB_DEVICE}"

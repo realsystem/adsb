@@ -1,0 +1,13 @@
+[Unit]
+Description=Give the ADS-B container its USB radio (shared host)
+# Runs at boot and, through the udev rule, when an RTL-SDR is plugged in.
+After=docker.service
+
+[Service]
+Type=oneshot
+# Let the kernel finish with a new device first; adsb-radio then releases it from the TV driver.
+ExecStartPre=-/usr/bin/udevadm settle --timeout=10
+ExecStart=/usr/local/sbin/adsb-radio apply
+
+[Install]
+WantedBy=multi-user.target

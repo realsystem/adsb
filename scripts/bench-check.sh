@@ -5,7 +5,8 @@
 # Thresholds are starting points; tune them to your local traffic.
 set -uo pipefail
 
-BASE="${BASE:-http://127.0.0.1:8080}"
+port=$(sed -n 's/^WEB_PORT=\([0-9]*\).*/\1/p' /etc/adsb-node.conf 2>/dev/null | tail -1)
+BASE="${BASE:-http://127.0.0.1:${port:-8080}}"
 pass=0; warn=0; fail=0
 ok()   { printf 'PASS  %s\n' "$*"; pass=$((pass+1)); }
 wrn()  { printf 'WARN  %s\n' "$*"; warn=$((warn+1)); }
