@@ -1,0 +1,52 @@
+---
+adsb__conf_file: /etc/adsb-node.conf
+adsb__state_file: /var/lib/realsystem/adsb.json
+
+# Where a client on the network finds the web port.
+adsb__address: >-
+  {{ adsb_bind_address if adsb_bind_address not in ["", "0.0.0.0"]
+     else (ansible_facts.default_ipv4 | default({})).address | default("127.0.0.1") }}
+
+# The node config in two halves: what may be shown, and what may not.
+adsb__conf_public:
+  NODE_NAME: "{{ inventory_hostname_short }}"
+  MLAT_USER: "{{ adsb_mlat_user }}"
+  FEEDER_TZ: "{{ adsb_timezone }}"
+  SHARED_HOST: "{{ adsb_shared_host | bool | ternary('1', '0') }}"
+  ALLOW_REBOOT: "{{ adsb_allow_reboot | bool | ternary('1', '0') }}"
+  AUTO_UPDATE: "{{ adsb_auto_update | bool | ternary('1', '0') }}"
+  WEB_PORT: "{{ adsb_port }}"
+  WEB_BIND: "{{ adsb_bind_address }}"
+  PIAWARE_PORT: "{{ adsb_piaware_port }}"
+  FR24_PORT: "{{ adsb_fr24_port }}"
+  CPU_LIMIT: "{{ adsb_cpus }}"
+  CPU_SHARES: "{{ adsb_cpu_shares }}"
+  MEMORY_LIMIT: "{{ adsb_memory }}"
+  SDR_SERIAL: "{{ adsb_sdr_serial }}"
+  SDR_GAIN: "{{ adsb_sdr_gain }}"
+  SDR_PPM: "{{ adsb_sdr_ppm }}"
+  SDR_BIASTEE: "{{ adsb_sdr_biastee | bool | ternary('true', 'false') }}"
+  NETWORK_SOURCE: "{{ adsb_network_source }}"
+  FEED_ADSBFI: "{{ adsb_feed_adsbfi | bool | ternary('1', '0') }}"
+  FEED_AIRPLANESLIVE: "{{ adsb_feed_airplaneslive | bool | ternary('1', '0') }}"
+  FEED_ADSBLOL: "{{ adsb_feed_adsblol | bool | ternary('1', '0') }}"
+  MLAT_ENABLE: "{{ adsb_mlat_enable | bool | ternary('1', '0') }}"
+  BEAST_REDUCE_INTERVAL: "{{ adsb_beast_reduce_interval }}"
+  ENABLE_PIAWARE: "{{ adsb_piaware_enable | bool | ternary('1', '0') }}"
+  ENABLE_FR24: "{{ adsb_fr24_enable | bool | ternary('1', '0') }}"
+  ULTRAFEEDER_IMAGE: "{{ adsb_image }}"
+  PIAWARE_IMAGE: "{{ adsb_piaware_image }}"
+  FR24_IMAGE: "{{ adsb_fr24_image }}"
+  UPDATE_TAR1090: "{{ adsb_update_tar1090 | bool | ternary('true', 'false') }}"
+adsb__conf_private:
+  FEEDER_LAT: "{{ adsb_latitude }}"
+  FEEDER_LON: "{{ adsb_longitude }}"
+  FEEDER_ALT_M: "{{ adsb_altitude_m }}"
+  PIAWARE_FEEDER_ID: "{{ adsb_piaware_feeder_id }}"
+  FR24_SHARING_KEY: "{{ adsb_fr24_sharing_key }}"
+
+# Ports this node offers, for whoever owns the firewall.
+adsb__ports: >-
+  {{ [{'service': 'adsb', 'port': adsb_port | int, 'proto': 'tcp'}]
+     + ([{'service': 'adsb-piaware', 'port': adsb_piaware_port | int, 'proto': 'tcp'}] if adsb_piaware_enable | bool else [])
+     + ([{'service': 'adsb-fr24', 'port': adsb_fr24_port | int, 'proto': 'tcp'}] if adsb_fr24_enable | bool else []) }}

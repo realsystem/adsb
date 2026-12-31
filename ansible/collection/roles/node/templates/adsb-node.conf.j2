@@ -1,0 +1,4 @@
+# Managed by Ansible (realsystem.adsb.node). Do not edit on the node.
+{% for key, value in (adsb__conf_public | combine(adsb__conf_private)).items() %}
+{{ key }}={{ value }}
+{% endfor %}

@@ -1,0 +1,126 @@
+---
+# Read-only. Runs before the first change, also alone (tasks_from: validate).
+- name: Check the input
+  ansible.builtin.assert:
+    that: adsb__problems | length == 0
+    fail_msg: "{{ adsb__problems | join('. ') }}"
+    quiet: true
+  vars:
+    adsb__problems: "{{ adsb__checks | selectattr('ok', 'in', [false, 'False']) | map(attribute='msg') | list }}"
+    adsb__checks:
+      - ok: "{{ adsb_allow_unpinned | bool or adsb_version is match('^[0-9a-f]{40}$') }}"
+        msg: adsb_version must be a full commit id (40 characters), or set adsb_allow_unpinned
+      - ok: "{{ adsb_version is match('^[A-Za-z0-9][A-Za-z0-9._/-]*$') }}"
+        msg: adsb_version is not a commit, branch or tag name
+      - ok: "{{ not (adsb_shared_host | bool and adsb_allow_reboot | bool) }}"
+        msg: adsb_allow_reboot is for dedicated nodes, a shared host (adsb_shared_host) is never rebooted
+      - ok: "{{ adsb__ports | map(attribute='port') | reject('in', range(1, 65536)) | length == 0 }}"
+        msg: adsb_port, adsb_piaware_port and adsb_fr24_port must be between 1 and 65535
+      - ok: "{{ adsb__ports | map(attribute='port') | unique | length == adsb__ports | length }}"
+        msg: adsb_port, adsb_piaware_port and adsb_fr24_port must differ
+      - ok: "{{ adsb_bind_address == '' or adsb_bind_address is match('^((25[0-5]|2[0-4][0-9]|1?[0-9]?[0-9])(\\.(?=.)|$)){4}$') }}"
+        msg: adsb_bind_address must be an IPv4 address of the node, 0.0.0.0 or empty
+      - ok: "{{ adsb_sdr_serial is match('^[A-Za-z0-9._-]*$') }}"
+        msg: adsb_sdr_serial may have only letters, digits and . _ -
+      - ok: "{{ adsb_sdr_gain | string is match('^(auto|autogain|-?[0-9]+(\\.[0-9]+)?)$') }}"
+        msg: adsb_sdr_gain must be auto, autogain or a number
+      - ok: "{{ adsb_sdr_ppm | string is match('^(-?[0-9]+)?$') }}"
+        msg: adsb_sdr_ppm must be a whole number or empty
+      - ok: "{{ adsb_network_source is match('^([A-Za-z0-9.-]+:[0-9]{1,5})?$') }}"
+        msg: adsb_network_source must be host:port or empty
+      - ok: "{{ adsb_cpus | string is match('^[0-9]+(\\.[0-9]+)?$') }}"
+        msg: adsb_cpus must be a number of cores, 0 for no limit
+      - ok: "{{ adsb_cpu_shares | int == 0 or adsb_cpu_shares | int in range(2, 262145) }}"
+        msg: adsb_cpu_shares must be 0 or between 2 and 262144
+      - ok: "{{ adsb_memory | string is match('^(0|[1-9][0-9]*[mg])$') }}"
+        msg: adsb_memory must look like 768m or 1g, or be 0
+      - ok: "{{ adsb_mlat_user is match('^[A-Za-z0-9_-]+$') }}"
+        msg: adsb_mlat_user may have only letters, digits, - and _
+      - ok: "{{ adsb_timezone is match('^[A-Za-z0-9_+/-]+$') }}"
+        msg: adsb_timezone must be a time zone name such as UTC or America/New_York
+      - ok: "{{ adsb_beast_reduce_interval | string is match('^[0-9]+(\\.[0-9]+)?$') and adsb_beast_reduce_interval | float < 15 }}"
+        msg: adsb_beast_reduce_interval must be between 0 and 14.999
+      - ok: "{{ [adsb_image, adsb_piaware_image, adsb_fr24_image] | reject('match', '^[a-z0-9][A-Za-z0-9./:@_-]+$') | length == 0 }}"
+        msg: adsb_image, adsb_piaware_image and adsb_fr24_image must be image names
+
+# Same checks, but nothing of these values may reach the output.
+- name: Check the position and the feeder ids
+  ansible.builtin.assert:
+    that: adsb__problems | length == 0
+    fail_msg: "{{ adsb__problems | join('. ') }}"
+    quiet: true
+  vars:
+    adsb__problems: "{{ adsb__checks | selectattr('ok', 'in', [false, 'False']) | map(attribute='msg') | list }}"
+    adsb__checks:
+      - ok: "{{ adsb_latitude | string is match('^-?[0-9]{1,2}(\\.[0-9]+)?$') and adsb_latitude | float | abs <= 90 }}"
+        msg: adsb_latitude must be decimal degrees between -90 and 90
+      - ok: "{{ adsb_longitude | string is match('^-?[0-9]{1,3}(\\.[0-9]+)?$') and adsb_longitude | float | abs <= 180 }}"
+        msg: adsb_longitude must be decimal degrees between -180 and 180
+      - ok: "{{ adsb_altitude_m | string is match('^-?[0-9]{1,4}(\\.[0-9]+)?$') }}"
+        msg: adsb_altitude_m must be a height in metres
+      - ok: "{{ adsb_piaware_feeder_id is match('^([0-9a-fA-F-]{36})?$') }}"
+        msg: adsb_piaware_feeder_id must be a 36 character id or empty
+      - ok: "{{ adsb_fr24_sharing_key is match('^[A-Za-z0-9]*$') }}"
+        msg: adsb_fr24_sharing_key may have only letters and digits
+      - ok: "{{ not adsb_fr24_enable | bool or adsb_fr24_sharing_key | length > 0 }}"
+        msg: adsb_fr24_enable needs adsb_fr24_sharing_key
+
+# On a new machine Docker may come later, from another role. main.yml insists on it, this file does not.
+- name: Look at the machine
+  ansible.builtin.shell: |
+    # Ports in use, from the kernel, and by containers that are not ours (Docker may forward without a listener).
+    awk '$4 == "0A" { n = split($2, a, ":"); print "listen", a[n] }' /proc/net/tcp /proc/net/tcp6 2>/dev/null | sort -u
+    if command -v docker >/dev/null && docker info >/dev/null 2>&1; then
+      echo "docker yes"
+      echo "compose $(docker compose version --short 2>/dev/null)"
+      docker ps -a --format '{% raw %}container {{.Names}} project={{.Label "com.docker.compose.project"}} {{.Ports}}{% endraw %}'
+    fi
+    for d in /sys/bus/usb/devices/*; do
+      [ -r "$d/idVendor" ] && [ "$(cat "$d/idVendor")" = 0bda ] || continue
+      case "$(cat "$d/idProduct")" in 2832|2838) echo "radio $(cat "$d/serial" 2>/dev/null)" ;; esac
+    done
+    [ -d /run/systemd/system ] && echo "systemd yes"
+    exit 0
+  register: adsb__probe
+  changed_when: false
+  check_mode: false
+
+- name: Check the machine
+  ansible.builtin.assert:
+    that: adsb__problems | length == 0
+    fail_msg: "{{ adsb__problems | join('. ') }}"
+    quiet: true
+  vars:
+    adsb__problems: "{{ adsb__checks | selectattr('ok', 'in', [false, 'False']) | map(attribute='msg') | list }}"
+    adsb__checks:
+      - ok: "{{ 'systemd yes' in adsb__lines }}"
+        msg: The node needs systemd
+      - ok: "{{ adsb__taken | length == 0 }}"
+        msg: "Port {{ adsb__taken | join(', ') }} is already in use by something else on this machine. Choose another adsb_port."
+      - ok: "{{ adsb__foreign_names | length == 0 }}"
+        msg: "Containers with these names exist but do not belong to this role: {{ adsb__foreign_names | join(', ') }}"
+      - ok: "{{ not adsb_shared_host | bool or 'docker yes' not in adsb__lines or adsb__compose is version('2.24.4', '>=') }}"
+        msg: "A shared host needs docker compose 2.24.4 or newer, found: {{ adsb__compose if adsb__compose != '0' else 'none' }}"
+      - ok: "{{ not adsb_require_radio | bool or adsb_network_source != '' or adsb__radios | length > 0 }}"
+        msg: >-
+          The radio is not plugged in (RTL-SDR{{ ', serial ' ~ adsb_sdr_serial if adsb_sdr_serial else '' }}).
+          Plug it in, or set adsb_require_radio to false to deploy without it.
+      - ok: "{{ adsb_network_source != '' or adsb__radios | length < 2 }}"
+        msg: Several RTL-SDR sticks match. Set adsb_sdr_serial to the serial number of the right one; it must be unique (rtl_eeprom -s).
+    adsb__lines: "{{ adsb__probe.stdout_lines }}"
+    adsb__compose: "{{ (adsb__lines | select('match', '^compose .') | first | default('compose 0')) | regex_replace('^compose v?', '') }}"
+    adsb__radios: "{{ adsb__lines | select('match', '^radio ' ~ (adsb_sdr_serial | regex_escape ~ '$' if adsb_sdr_serial else '')) | list }}"
+    adsb__containers: "{{ adsb__lines | select('match', '^container ') | list }}"
+    adsb__own: "{{ adsb__containers | select('search', ' project=adsb ') | list }}"
+    adsb__foreign: "{{ adsb__containers | difference(adsb__own) }}"
+    adsb__foreign_names: "{{ adsb__foreign | map('regex_replace', '^container (\\S+) .*$', '\\1') | select('in', ['ultrafeeder', 'piaware', 'fr24']) | list }}"
+    adsb__taken: >-
+      {%- set taken = [] -%}
+      {%- for port in adsb__ports | map(attribute='port') -%}
+      {%-   set published = ':' ~ port ~ '->' -%}
+      {%-   if adsb__foreign | select('search', published) | list
+               or ('listen %04X' % port in adsb__lines and not adsb__own | select('search', published) | list) -%}
+      {%-     set _ = taken.append(port) -%}
+      {%-   endif -%}
+      {%- endfor -%}
+      {{ taken }}

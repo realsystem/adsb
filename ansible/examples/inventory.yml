@@ -1,0 +1,14 @@
+---
+# Documentation addresses and a made-up position. Keep the real position and the feeder keys in a vault.
+all:
+  children:
+    adsb:
+      hosts:
+        camera-server:
+          ansible_host: 192.0.2.51
+          adsb_sdr_serial: "00001090"
+          adsb_require_radio: false        # deploy now, plug the radio in later
+          adsb_port: 8080
+          adsb_latitude: "0.00000"
+          adsb_longitude: "0.00000"
+          adsb_altitude_m: "10"

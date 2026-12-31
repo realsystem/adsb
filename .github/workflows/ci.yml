@@ -1,0 +1,68 @@
+---
+name: ci
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  lint:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0  # v7.1.0
+        with:
+          python-version: "3.13"
+      - name: Install tooling
+        run: pip install -r tests/requirements.txt
+      - name: shellcheck
+        run: shellcheck -x -e SC2015 node/provision.sh node/bin/*.sh scripts/*.sh ha-addon/*/*.sh tests/node/*.sh
+      - name: The add-on bundles the current renderer
+        run: scripts/check-addon-sync.sh
+      - name: Without a new option the containers are the same as ever
+        run: tests/defaults.sh
+      - name: yamllint
+        run: yamllint .
+      - name: Build and install the collection
+        run: |
+          ansible-galaxy collection build ansible/collection --output-path "$RUNNER_TEMP/build"
+          ansible-galaxy collection install "$RUNNER_TEMP"/build/realsystem-adsb-*.tar.gz
+      - name: ansible-lint
+        run: ansible-lint --offline
+      - name: Syntax
+        run: |
+          (cd ansible && ansible-playbook --syntax-check -i inventory.example.ini site.yml)
+          (cd ansible/examples && ansible-playbook --syntax-check -i inventory.yml playbook.yml)
+
+  # Throwaway machines (containers with systemd and their own Docker) and a simulated receiver.
+  converge:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - {test: shared, ansible: "ansible-core>=2.19,<2.20"}
+          - {test: shared, ansible: "ansible-core>=2.17,<2.18"}
+          - {test: fleet, ansible: "ansible-core>=2.19,<2.20"}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          fetch-depth: 0       # the test machine clones this repository
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0  # v7.1.0
+        with:
+          python-version: "3.12"
+      - name: Install Ansible
+        run: pip install "${{ matrix.ansible }}"
+      - name: Converge, second run, changes, failures
+        run: tests/node/${{ matrix.test }}.sh

@@ -1,0 +1,9 @@
+---
+profile: production
+exclude_paths:
+  - .github/
+  - ha-addon/
+  - node/
+# The orchestrating project fixes the variable prefix to the name of the repository (adsb_), not of the role (node_).
+skip_list:
+  - var-naming[no-role-prefix]

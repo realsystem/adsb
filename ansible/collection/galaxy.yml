@@ -1,0 +1,18 @@
+---
+namespace: realsystem
+name: adsb
+version: 0.1.0
+readme: README.md
+authors:
+  - realsystem
+description: ADS-B receiver node (ultrafeeder in Docker), on a machine of its own or beside other software.
+license: []   # the repository has no license file yet
+tags:
+  - application
+  - adsb
+  - docker
+  - rtlsdr
+repository: https://github.com/realsystem/adsb
+documentation: https://github.com/realsystem/adsb
+homepage: https://github.com/realsystem/adsb
+issues: https://github.com/realsystem/adsb/issues

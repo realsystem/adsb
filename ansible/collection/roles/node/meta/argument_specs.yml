@@ -1,0 +1,146 @@
+---
+argument_specs:
+  main:
+    short_description: Install or update an ADS-B receiver node and check that it works
+    description:
+      - Wraps node/provision.sh of this repository. The installer runs only when the version, the settings or the health of the node call for it.
+      - Ends with the checks of C(verify), which set C(adsb_report) (status and offered ports).
+    options: &options
+      adsb_version:
+        type: str
+        required: true
+        description: Commit of this repository to install, 40 hexadecimal characters.
+      adsb_repo_url:
+        type: str
+        default: https://github.com/realsystem/adsb.git
+        description: Where to fetch the repository.
+      adsb_checkout_dir:
+        type: path
+        default: /opt/realsystem/adsb
+        description: Root-owned checkout on the node. Local changes in it are an error, they are never discarded.
+      adsb_allow_unpinned:
+        type: bool
+        default: false
+        description: Also accept a branch or tag name as C(adsb_version).
+      adsb_force_install:
+        type: bool
+        default: false
+        description: Run the installer even when nothing calls for it. For a single run, not for the inventory.
+      adsb_shared_host:
+        type: bool
+        default: true
+        description:
+          - The machine belongs to other software. Installs only the receiver and never changes Docker, the firewall, kernel modules, logging or updates of the
+            system, and never reboots. Docker with compose 2.24.4 or newer must be there.
+          - With C(false) the role takes the whole machine over (Docker, Tailscale, watchdog, unattended upgrades, zram), as docs/03 describes.
+      adsb_allow_reboot:
+        type: bool
+        default: false
+        description: Dedicated node only. Allows the hardware watchdog, reboots after OS updates and the last step of the self-heal ladder.
+      adsb_auto_update:
+        type: bool
+        default: false
+        description: Refresh the container images every week. Has an effect only on images without a digest.
+      adsb_port:
+        type: int
+        default: 8080
+        description: Port of the map (tar1090) and graphs.
+      adsb_bind_address:
+        type: str
+        default: 0.0.0.0
+        description: IPv4 address the web ports listen on. Empty means every address, IPv6 included.
+      adsb_piaware_port:
+        type: int
+        default: 8081
+        description: Port of the PiAware status page, used with C(adsb_piaware_enable).
+      adsb_fr24_port:
+        type: int
+        default: 8754
+        description: Port of the Flightradar24 status page, used with C(adsb_fr24_enable).
+      adsb_require_radio:
+        type: bool
+        default: true
+        description:
+          - With C(true) a node that receives no messages fails the checks.
+          - With C(false) a node without its radio is deployed and reported as waiting for the radio. It starts to receive when the radio is plugged in.
+      adsb_sdr_serial:
+        type: str
+        default: ""
+        description: Serial number of the RTL-SDR stick. May be empty when it is the only RTL-SDR stick of the machine.
+      adsb_sdr_gain:
+        type: str
+        default: auto
+        description: C(auto), C(autogain), or a gain in dB such as 43.9.
+      adsb_sdr_ppm:
+        type: str
+        default: ""
+        description: Frequency correction. Empty unless you measured an error.
+      adsb_sdr_biastee:
+        type: bool
+        default: false
+        description: Power an amplifier through the antenna cable.
+      adsb_network_source:
+        type: str
+        default: ""
+        description: Beast output (host:port) of a receiver elsewhere, used instead of a USB radio.
+      adsb_cpus:
+        type: float
+        default: 1.0
+        description: Most CPU cores each container may use. 0 means no limit.
+      adsb_cpu_shares:
+        type: int
+        default: 256
+        description: CPU weight while the machine is busy. Other containers have 1024. 0 means Docker's default.
+      adsb_memory:
+        type: str
+        default: 768m
+        description: Most memory each container may use, such as 768m or 1g. 0 means no limit.
+      adsb_latitude:
+        type: str
+        required: true
+        no_log: true
+        description: Antenna position in decimal degrees. Private, never shown.
+      adsb_longitude:
+        type: str
+        required: true
+        no_log: true
+        description: Antenna position in decimal degrees. Private, never shown.
+      adsb_altitude_m:
+        type: str
+        required: true
+        no_log: true
+        description: Antenna height above mean sea level in metres. Private, never shown.
+      adsb_mlat_user:
+        type: str
+        description: Public label on the aggregators' maps. Letters, digits, - and _. The default is made from the inventory name.
+      adsb_timezone:
+        type: str
+        default: UTC
+        description: Time zone of the containers.
+      adsb_feed_adsbfi: {type: bool, default: true, description: Feed adsb.fi.}
+      adsb_feed_airplaneslive: {type: bool, default: true, description: Feed airplanes.live.}
+      adsb_feed_adsblol: {type: bool, default: true, description: Feed adsb.lol.}
+      adsb_mlat_enable: {type: bool, default: true, description: Take part in multilateration.}
+      adsb_beast_reduce_interval:
+        type: float
+        default: 0.5
+        description: Seconds between position reports per aircraft to each aggregator, 0 to 14.999. Raise it on metered links.
+      adsb_piaware_enable: {type: bool, default: false, description: Also feed FlightAware.}
+      adsb_piaware_feeder_id: {type: str, default: "", no_log: true, description: FlightAware feeder id.}
+      adsb_fr24_enable: {type: bool, default: false, description: Also feed Flightradar24.}
+      adsb_fr24_sharing_key: {type: str, default: "", no_log: true, description: Flightradar24 sharing key. Required with adsb_fr24_enable.}
+      adsb_image: {type: str, description: Ultrafeeder image. The default is a tested build pinned by digest.}
+      adsb_piaware_image: {type: str, description: PiAware image. The default is pinned by digest.}
+      adsb_fr24_image: {type: str, description: Flightradar24 image. The default is pinned by digest.}
+      adsb_update_tar1090:
+        type: bool
+        default: false
+        description: Let the container download the newest map files at every start. Undoes part of the pinning.
+      adsb_verify_retries: {type: int, default: 12, description: How often the checks try before they fail.}
+      adsb_verify_delay: {type: int, default: 15, description: Seconds between two tries.}
+  validate:
+    short_description: Check the input and the machine, change nothing, need no checkout
+    options: *options
+  verify:
+    short_description: Check that a deployed node does its job, change nothing
+    options: *options
