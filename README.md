@@ -57,3 +57,7 @@ sudo ./node/provision.sh && sudo reboot
 The role and `provision.sh` were tested in containers (Ubuntu 26.04) with a simulated receiver, as a shared host and as a dedicated node. Not tested there: a real radio, the udev rule on a real plug event, a reboot, Debian 13.
 
 Validated here: shell syntax, shellcheck, yamllint, `ansible-playbook --syntax-check`, `docker compose config`, and the config renderer against sample input. The HA add-on's option translation was run against sample options. The Windows PowerShell scripts have only been read through, not parsed or run. **Not yet run on real hardware** (including HAOS); the bench test plan is how that happens. Numbers marked *estimate* in the docs are mine, not measurements.
+
+## License
+
+Apache License 2.0, see [LICENSE](LICENSE).
