@@ -66,6 +66,15 @@ grep -E 'ultrafeeder running|msg/s|decoding' "$WORK/bench"
 grep -q 'PASS  ultrafeeder running' "$WORK/bench" || die "bench-check.sh"
 ok "bench-check.sh works"
 
+step "no radio, and none required"
+site --limit canary -e adsb_network_source= -e adsb_require_radio=false || die "a missing radio is an error although none is required"
+grep -q "ADS-B node: waiting for the radio" "$WORK/last" || die "no report"
+site --limit canary -e adsb_network_source= -e adsb_require_radio=false || die "the same again"
+[[ "$(changed adsb-home)" == 0 ]] || die "without a radio the installer runs each time"
+if site --limit canary -e adsb_network_source= -e adsb_require_radio=true; then die "a required radio is missing, but it passed"; fi
+ok "a missing radio is reported, or refused when it is required"
+site --limit canary || die "back to the network source"
+
 step "the rollout stops at a sick node"
 on systemctl stop beast-source
 if site -e adsb_verify_retries=2 -e adsb_verify_delay=1; then die "a silent node passed"; fi

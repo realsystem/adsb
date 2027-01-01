@@ -68,11 +68,14 @@
   ansible.builtin.shell: |
     [ "$(docker inspect -f '{% raw %}{{.State.Running}} {{.Config.Image}}{% endraw %}' ultrafeeder 2>/dev/null)" = "true $IMAGE" ] || echo "the container does not run"
     systemctl is-active --quiet adsb-health.timer || echo "the health timer does not run"
-    curl -fs -o /dev/null --max-time 10 "http://$ADDRESS:$PORT/data/aircraft.json" || echo "the web port does not answer"
+    page=data/aircraft.json          # from the receiver program, which ends without a radio: then the map itself
+    if [ "$RADIO_OPTIONAL" = yes ] && ! /usr/local/sbin/adsb-radio find > /dev/null 2>&1; then page=; fi
+    curl -fs -o /dev/null --max-time 10 "http://$ADDRESS:$PORT/$page" || echo "the web port does not answer"
   environment:
     IMAGE: "{{ adsb_image }}"
     ADDRESS: "{{ '127.0.0.1' if adsb_bind_address in ['', '0.0.0.0'] else adsb_bind_address }}"
     PORT: "{{ adsb_port }}"
+    RADIO_OPTIONAL: "{{ 'yes' if adsb_network_source == '' and not adsb_require_radio | bool else 'no' }}"
   register: adsb__health
   changed_when: false
   check_mode: false

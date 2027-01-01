@@ -50,3 +50,5 @@ adsb__ports: >-
   {{ [{'service': 'adsb', 'port': adsb_port | int, 'proto': 'tcp'}]
      + ([{'service': 'adsb-piaware', 'port': adsb_piaware_port | int, 'proto': 'tcp'}] if adsb_piaware_enable | bool else [])
      + ([{'service': 'adsb-fr24', 'port': adsb_fr24_port | int, 'proto': 'tcp'}] if adsb_fr24_enable | bool else []) }}
+# Nothing to receive with, and that is allowed: on a machine of its own the receiver program then keeps ending until a radio is plugged in
+adsb__no_radio: "{{ adsb_network_source == '' and not adsb_require_radio | bool and adsb__radio.rc | default(0) != 0 }}"

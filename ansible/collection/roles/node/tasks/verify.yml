@@ -57,26 +57,6 @@
   delay: "{{ adsb_verify_delay }}"
   check_mode: false
 
-# The map comes from the web server, this file from the receiver program, which ends when it cannot use its radio.
-- name: Ask the receiver program
-  ansible.builtin.uri:
-    url: "http://{{ adsb__address }}:{{ adsb_port }}/data/aircraft.json"
-    timeout: 10
-  register: adsb__receiver
-  until: adsb__receiver.status == 200
-  retries: "{{ adsb_verify_retries }}"
-  delay: "{{ adsb_verify_delay }}"
-  failed_when: false
-  check_mode: false
-
-- name: The receiver program runs
-  ansible.builtin.assert:
-    that: adsb__receiver.status == 200
-    fail_msg: >-
-      The map answers, but the receiver program does not run. Usually it cannot use the radio: taken by another program, or a bad cable or
-      stick. See 'docker logs --tail 50 ultrafeeder' on the node.
-    quiet: true
-
 - name: Look for the radio
   ansible.builtin.command: /usr/local/sbin/adsb-radio find
   register: adsb__radio
@@ -84,6 +64,26 @@
   failed_when: false
   check_mode: false
   when: adsb_network_source == ''
+
+# The map comes from the web server, this file from the receiver program, which ends when it cannot use its radio.
+- name: Ask the receiver program
+  ansible.builtin.uri:
+    url: "http://{{ adsb__address }}:{{ adsb_port }}/data/aircraft.json"
+    timeout: 10
+  register: adsb__receiver
+  until: adsb__receiver.status == 200
+  retries: "{{ 1 if adsb__no_radio else adsb_verify_retries }}"
+  delay: "{{ adsb_verify_delay }}"
+  failed_when: false
+  check_mode: false
+
+- name: The receiver program runs
+  ansible.builtin.assert:
+    that: adsb__receiver.status == 200 or adsb__no_radio
+    fail_msg: >-
+      The map answers, but the receiver program does not run. Usually it cannot use the radio: taken by another program, or a bad cable or
+      stick. See 'docker logs --tail 50 ultrafeeder' on the node.
+    quiet: true
 
 - name: The radio must be there
   ansible.builtin.assert:

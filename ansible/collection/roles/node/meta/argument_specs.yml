@@ -105,10 +105,10 @@ argument_specs:
         required: true
         no_log: true
         description: Antenna position in decimal degrees. Private, never shown.
+      # Not no_log: alone it tells no place, and Ansible would hide each such number in its output
       adsb_altitude_m:
         type: str
         required: true
-        no_log: true
         description: Antenna height above mean sea level in metres. Private, never shown.
       adsb_mlat_user:
         type: str
