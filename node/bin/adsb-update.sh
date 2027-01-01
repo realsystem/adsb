@@ -12,6 +12,18 @@ if grep -qE '^AUTO_UPDATE=0' /etc/adsb-node.conf 2>/dev/null; then
   exit 0
 fi
 cd "$ADSB_DIR"
+if grep -qE '^SHARED_HOST=1' /etc/adsb-node.conf 2>/dev/null; then
+  # Shared host: remove only the images this stack replaced, never prune.
+  before=$(docker compose images -q | sort -u)
+  docker compose pull --quiet
+  adsb-radio apply
+  after=$(docker compose images -q | sort -u)
+  comm -23 <(echo "$before") <(echo "$after") | while read -r id; do
+    [[ -n "$id" ]] && docker image rm "$id" >/dev/null 2>&1 || true   # still in use elsewhere: keep
+  done
+  logger -t adsb-update "containers refreshed"
+  exit 0
+fi
 docker compose pull --quiet
 docker compose up -d --remove-orphans
 docker image prune -f >/dev/null

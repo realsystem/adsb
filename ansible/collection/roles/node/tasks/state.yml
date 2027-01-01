@@ -1,0 +1,49 @@
+---
+# Reads what the last successful run recorded. Missing = first run. Unreadable = kept aside, installer runs again.
+- name: Look for the state file
+  ansible.builtin.stat:
+    path: "{{ adsb__state_file }}"
+    get_checksum: false
+  register: adsb__state_stat
+
+- name: Read the state file
+  ansible.builtin.slurp:
+    src: "{{ adsb__state_file }}"
+  register: adsb__state_raw
+  when: adsb__state_stat.stat.exists and adsb__state_stat.stat.isreg
+  no_log: true
+
+- name: Take over the recorded state
+  block:
+    - name: Parse the state file
+      ansible.builtin.set_fact:
+        adsb__state: "{{ adsb__state_raw.content | b64decode | from_json if adsb__state_stat.stat.exists else {} }}"
+      no_log: true
+
+    - name: Check the state file
+      ansible.builtin.assert:
+        that:
+          - adsb__state is mapping
+          - not adsb__state_stat.stat.exists or ['version', 'salt', 'settings_sha256', 'settings'] | difference(adsb__state.keys()) | length == 0
+        quiet: true
+      no_log: true
+
+    - name: Note that the state is usable
+      ansible.builtin.set_fact:
+        adsb__state_broken: false
+  rescue:
+    - name: Treat the state as unknown
+      ansible.builtin.set_fact:
+        adsb__state: {}
+        adsb__state_broken: true
+
+- name: Keep an unreadable state file aside
+  ansible.builtin.command:
+    argv: [mv, -n, "{{ adsb__state_file }}", "{{ adsb__state_file }}.unreadable-{{ now(utc=true, fmt='%Y%m%dT%H%M%SZ') }}"]
+  when: adsb__state_broken
+  changed_when: true
+
+- name: Report an unreadable state file
+  ansible.builtin.debug:
+    msg: "{{ adsb__state_file }} was unreadable. It was renamed, and the installer runs again."
+  when: adsb__state_broken

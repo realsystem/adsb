@@ -64,7 +64,7 @@ ansible-playbook site.yml --limit canary        # try changes on the hub first
 ansible-playbook site.yml                       # then the fleet, one node at a time
 ```
 
-The playbook pulls the repo to each node, renders `/etc/adsb-node.conf` from inventory variables, re-runs `provision.sh` only when something changed, then waits for readsb's message counter to move. `serial: 1` with `max_fail_percentage: 0` halts the rollout at the first node that fails to come back. Keep secrets (FR24 key, FlightAware id) in an `ansible-vault` file.
+The playbook uses the role in `ansible/collection/roles/node` ([options](../ansible/collection/roles/node/README.md)). It pulls the repo to each node, renders `/etc/adsb-node.conf` from inventory variables, re-runs `provision.sh` only when something changed, then waits for readsb's message counter to move. A second run changes nothing. Local changes in `/opt/adsb-repo` stop the run instead of being discarded. `serial: 1` with `max_fail_percentage: 0` halts the rollout at the first node that fails to come back. Keep secrets (FR24 key, FlightAware id) in an `ansible-vault` file.
 
 Fleet snapshot in one command:
 

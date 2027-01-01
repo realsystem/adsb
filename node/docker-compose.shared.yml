@@ -1,0 +1,17 @@
+# Shared host (SHARED_HOST=1): no USB access at all and logs that cannot fill the
+# disk, without touching Docker's own configuration. Needs compose 2.24.4 or newer.
+services:
+  ultrafeeder:
+    device_cgroup_rules: !reset []
+    volumes: !override
+      - /proc/diskstats:/proc/diskstats:ro
+      - ./ultrafeeder/graphs1090:/var/lib/collectd
+    logging: &logging
+      driver: local
+      options:
+        max-size: 10m
+        max-file: "3"
+  piaware:
+    logging: *logging
+  fr24:
+    logging: *logging

@@ -32,10 +32,11 @@ node/
   provision.sh           idempotent node setup; GOLDEN=1 builds a template
   bin/                   adsb-render, adsb-health, adsb-update, adsb-personalize, adsb-sanitize
   systemd/               health + update timers, first-boot personalisation
-ansible/                 fleet converge playbook and inventory example
+ansible/                 fleet converge playbook, inventory example, collection realsystem.adsb (role node)
 ha-addon/                Home Assistant OS add-on (experimental, untested on HAOS)
 windows/                 Windows PC installer, watcher, uninstaller (WSL2 + usbipd-win; scripts not parser-checked)
 scripts/bench-check.sh   automated bench verification
+tests/node/              tests of the role on throwaway machines (containers) with a simulated receiver
 ```
 
 ## Quick start (prototype)
@@ -47,6 +48,16 @@ sudo ./node/provision.sh && sudo reboot
 ./scripts/bench-check.sh
 ```
 
+## Beside other software (camera server, home server)
+
+`provision.sh` normally takes the whole machine over. With `SHARED_HOST=1` in `/etc/adsb-node.conf` it installs only the receiver: no change to Docker, the firewall, kernel modules or updates, no reboot, and only the one USB stick is passed to the container. The easy way is the Ansible role: [`ansible/collection/roles/node`](ansible/collection/roles/node/README.md).
+
 ## Status
 
+The role and `provision.sh` were tested in containers (Ubuntu 26.04) with a simulated receiver, as a shared host and as a dedicated node. Not tested there: a real radio, the udev rule on a real plug event, a reboot, Debian 13.
+
 Validated here: shell syntax, shellcheck, yamllint, `ansible-playbook --syntax-check`, `docker compose config`, and the config renderer against sample input. The HA add-on's option translation was run against sample options. The Windows PowerShell scripts have only been read through, not parsed or run. **Not yet run on real hardware** (including HAOS); the bench test plan is how that happens. Numbers marked *estimate* in the docs are mine, not measurements.
+
+## License
+
+Apache License 2.0, see [LICENSE](LICENSE).

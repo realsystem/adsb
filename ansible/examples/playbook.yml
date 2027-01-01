@@ -1,0 +1,8 @@
+---
+# An ADS-B receiver beside other software on the same machine.
+#   ansible-playbook -i inventory.yml playbook.yml -e adsb_version=$(git rev-parse HEAD)
+- name: ADS-B receiver on a shared host
+  hosts: adsb
+  become: true
+  roles:
+    - role: realsystem.adsb.node

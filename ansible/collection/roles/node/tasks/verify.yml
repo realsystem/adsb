@@ -1,0 +1,140 @@
+---
+# Read-only. Also alone (tasks_from: verify) on a deployed node.
+- name: Read the container's state
+  ansible.builtin.command:
+    argv:
+      - docker
+      - inspect
+      - --format
+      - !unsafe >-
+        {"running": {{json .State.Running}}, "image": {{json .Config.Image}}, "cpus": {{json .HostConfig.NanoCpus}},
+        "shares": {{json .HostConfig.CpuShares}}, "memory": {{json .HostConfig.Memory}}, "restarts": {{json .RestartCount}}}
+      - ultrafeeder
+  register: adsb__inspect
+  changed_when: false
+  failed_when: false
+  check_mode: false
+
+- name: The container runs as configured
+  ansible.builtin.assert:
+    that:
+      - adsb__inspect.rc == 0
+      - adsb__c.running
+      - adsb__c.image == adsb_image
+      - adsb__c.cpus | int == (adsb_cpus | float * 1000000000) | round | int
+      - adsb__c.shares | int == adsb_cpu_shares | int
+      - adsb__c.memory | int == adsb_memory | string | upper | human_to_bytes
+    fail_msg: >-
+      The container ultrafeeder {{ 'does not exist' if adsb__inspect.rc != 0 else 'does not run with the configured image and limits: ' ~ adsb__inspect.stdout }}.
+      See 'docker logs ultrafeeder' and 'journalctl -u adsb-radio -u adsb-health' on the node.
+    quiet: true
+  vars:
+    adsb__c: "{{ adsb__inspect.stdout | default('{}', true) | from_json }}"
+
+- name: The timers run
+  ansible.builtin.command: systemctl is-active {{ adsb__timers | join(' ') }}
+  vars:
+    adsb__timers: "{{ ['adsb-health.timer'] + (['adsb-update.timer'] if adsb_auto_update | bool or not adsb_shared_host | bool else []) }}"
+  register: adsb__timer_state
+  changed_when: false
+  check_mode: false
+  failed_when: false
+
+- name: Report a timer that does not run
+  ansible.builtin.assert:
+    that: adsb__timer_state.rc == 0
+    fail_msg: A timer of the node does not run. See 'systemctl list-timers "adsb-*"' on the node.
+    quiet: true
+
+# Through the address a client uses, not only the loopback, when the node listens on all of them.
+- name: The web port answers
+  ansible.builtin.uri:
+    url: "http://{{ adsb__address }}:{{ adsb_port }}/"
+    timeout: 10
+  register: adsb__web
+  until: adsb__web is success
+  retries: "{{ adsb_verify_retries }}"
+  delay: "{{ adsb_verify_delay }}"
+  check_mode: false
+
+# The map comes from the web server, this file from the receiver program, which ends when it cannot use its radio.
+- name: Ask the receiver program
+  ansible.builtin.uri:
+    url: "http://{{ adsb__address }}:{{ adsb_port }}/data/aircraft.json"
+    timeout: 10
+  register: adsb__receiver
+  until: adsb__receiver.status == 200
+  retries: "{{ adsb_verify_retries }}"
+  delay: "{{ adsb_verify_delay }}"
+  failed_when: false
+  check_mode: false
+
+- name: The receiver program runs
+  ansible.builtin.assert:
+    that: adsb__receiver.status == 200
+    fail_msg: >-
+      The map answers, but the receiver program does not run. Usually it cannot use the radio: taken by another program, or a bad cable or
+      stick. See 'docker logs --tail 50 ultrafeeder' on the node.
+    quiet: true
+
+- name: Look for the radio
+  ansible.builtin.command: /usr/local/sbin/adsb-radio find
+  register: adsb__radio
+  changed_when: false
+  failed_when: false
+  check_mode: false
+  when: adsb_network_source == ''
+
+- name: The radio must be there
+  ansible.builtin.assert:
+    that: not adsb_require_radio | bool
+    fail_msg: "{{ adsb__radio.stderr }}. Plug it in, or set adsb_require_radio to false to run without it."
+    quiet: true
+  when:
+    - adsb_network_source == ''
+    - adsb__radio.rc != 0
+
+# A radio that is found but silent gets the full time only when it is required.
+- name: The message counter moves
+  ansible.builtin.shell: |
+    set -o pipefail
+    count() { curl -fsS --max-time 10 "http://$ADDRESS:$PORT/data/aircraft.json" | jq -r .messages; }
+    a=$(count) && sleep 10 && b=$(count) || exit 1
+    echo "$a -> $b"
+    [ "$b" -gt "$a" ]
+  args:
+    executable: /bin/bash
+  environment:
+    ADDRESS: "{{ adsb__address }}"
+    PORT: "{{ adsb_port }}"
+  register: adsb__counter
+  until: adsb__counter.rc == 0
+  retries: "{{ adsb_verify_retries if adsb_require_radio | bool else 3 }}"
+  delay: "{{ adsb_verify_delay }}"
+  changed_when: false
+  failed_when: false
+  check_mode: false
+  when: adsb_network_source != '' or adsb__radio.rc == 0
+
+- name: The receiver must receive
+  ansible.builtin.assert:
+    that: not adsb_require_radio | bool
+    fail_msg: >-
+      No messages arrive ({{ adsb__counter.stdout | default('no answer', true) }}) from
+      {{ 'the network source ' ~ adsb_network_source if adsb_network_source else 'the radio' }}.
+      Check the antenna and 'docker logs ultrafeeder' on the node.
+    quiet: true
+  when: not adsb__counter is skipped and adsb__counter.rc != 0
+
+- name: Set the report
+  ansible.builtin.set_fact:
+    adsb_report:
+      status: >-
+        {{ 'waiting for the radio' if adsb__counter is skipped
+           else ('receiving' if adsb__counter.rc == 0 else 'no messages') }}
+      address: "{{ adsb_bind_address }}"
+      ports: "{{ adsb__ports }}"
+
+- name: Report
+  ansible.builtin.debug:
+    msg: "ADS-B node: {{ adsb_report.status }}, web port {{ adsb_port }}"

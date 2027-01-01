@@ -1,7 +1,11 @@
 ---
-# Converge the whole fleet (or a canary subset) to the repo's current node config.
+# Converge the whole fleet of dedicated nodes (or a canary subset) with the role in collection/roles/node.
 #   ansible-playbook -i inventory.ini site.yml --limit canary        # canary first
 #   ansible-playbook -i inventory.ini site.yml                       # then everyone, one node at a time
+#
+# Keeps the variable names of inventory.example.ini and what the fleet always got: the main branch, the newest images with a
+# weekly refresh, and nodes that may reboot themselves. For pinned versions, or a machine that also runs other things, use the
+# role directly (examples/playbook.yml).
 - name: Converge ADS-B nodes
   hosts: adsb
   become: true
@@ -12,46 +16,42 @@
     repo_version: main
     repo_dir: /opt/adsb-repo
   tasks:
-    - name: git is present
-      ansible.builtin.apt:
-        name: git
-        state: present
-        update_cache: true
-        cache_valid_time: 3600
-
-    - name: Fetch the repo
-      ansible.builtin.git:
-        repo: "{{ repo_url }}"
-        dest: "{{ repo_dir }}"
-        version: "{{ repo_version }}"
-        force: true
-      register: repo
-
-    - name: Render node config from inventory variables
-      ansible.builtin.template:
-        src: adsb-node.conf.j2
-        dest: /etc/adsb-node.conf
-        owner: root
-        group: root
-        mode: "0600"
-      register: nodeconf
-
-    - name: Run the idempotent provisioner
-      ansible.builtin.command: "{{ repo_dir }}/node/provision.sh"
-      when: repo.changed or nodeconf.changed or (force_provision | default(false) | bool)
-      changed_when: true
-
-    - name: Wait for readsb to report a moving message counter
-      ansible.builtin.shell: |
-        set -o pipefail
-        a=$(curl -fsS http://127.0.0.1:8080/data/aircraft.json | jq .messages)
-        sleep 10
-        b=$(curl -fsS http://127.0.0.1:8080/data/aircraft.json | jq .messages)
-        [ "$b" -gt "$a" ]
-      args:
-        executable: /bin/bash
-      register: health
-      retries: 12
-      delay: 15
-      until: health.rc == 0
-      changed_when: false
+    - name: Converge the node
+      ansible.builtin.include_role:
+        name: "{{ playbook_dir }}/collection/roles/node"   # noqa: role-name[path] works from a plain clone
+      vars:
+        adsb_repo_url: "{{ repo_url }}"
+        adsb_version: "{{ repo_version }}"
+        adsb_allow_unpinned: true
+        adsb_checkout_dir: "{{ repo_dir }}"
+        adsb_force_install: "{{ force_provision | default(false) }}"
+        adsb_shared_host: false
+        adsb_allow_reboot: true
+        adsb_auto_update: "{{ auto_update | default(true) }}"
+        adsb_image: ghcr.io/sdr-enthusiasts/docker-adsb-ultrafeeder:latest
+        adsb_piaware_image: ghcr.io/sdr-enthusiasts/docker-piaware:latest
+        adsb_fr24_image: ghcr.io/sdr-enthusiasts/docker-flightradar24:latest
+        adsb_update_tar1090: true
+        adsb_bind_address: ""
+        adsb_cpus: 0
+        adsb_cpu_shares: 0
+        adsb_memory: "0"
+        adsb_mlat_user: "{{ mlat_user | default(inventory_hostname_short | regex_replace('[^A-Za-z0-9_-]', '-')) }}"
+        adsb_timezone: "{{ feeder_tz | default('UTC') }}"
+        adsb_latitude: "{{ feeder_lat }}"
+        adsb_longitude: "{{ feeder_lon }}"
+        adsb_altitude_m: "{{ feeder_alt_m }}"
+        adsb_sdr_gain: "{{ sdr_gain | default('auto') }}"
+        adsb_sdr_ppm: "{{ sdr_ppm | default('') }}"
+        adsb_sdr_serial: "{{ sdr_serial | default('') | string }}"
+        adsb_sdr_biastee: "{{ sdr_biastee | default(false) }}"
+        adsb_network_source: "{{ network_source | default('') }}"
+        adsb_feed_adsbfi: "{{ feed_adsbfi | default(true) }}"
+        adsb_feed_airplaneslive: "{{ feed_airplaneslive | default(true) }}"
+        adsb_feed_adsblol: "{{ feed_adsblol | default(true) }}"
+        adsb_mlat_enable: "{{ mlat_enable | default(true) }}"
+        adsb_beast_reduce_interval: "{{ beast_reduce_interval | default(0.5) }}"
+        adsb_piaware_enable: "{{ enable_piaware | default(false) }}"
+        adsb_piaware_feeder_id: "{{ piaware_feeder_id | default('') }}"
+        adsb_fr24_enable: "{{ enable_fr24 | default(false) }}"
+        adsb_fr24_sharing_key: "{{ fr24_sharing_key | default('') }}"

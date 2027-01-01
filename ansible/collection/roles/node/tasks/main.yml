@@ -1,0 +1,144 @@
+---
+- name: Check the input and the machine
+  ansible.builtin.include_tasks: validate.yml
+
+- name: Read the state of the last run
+  ansible.builtin.include_tasks: state.yml
+
+# The first thing main.yml needs beyond validate.yml: on a shared host another role installs Docker before this one runs.
+- name: Docker must be there on a shared host
+  ansible.builtin.assert:
+    that: "'docker yes' in adsb__probe.stdout_lines"
+    fail_msg: Docker is not running on this machine. A shared host (adsb_shared_host) gets Docker from its owner; this role does not install it.
+    quiet: true
+  when: adsb_shared_host | bool
+
+- name: Look for git
+  ansible.builtin.command: git --version
+  register: adsb__git
+  changed_when: false
+  failed_when: false
+  check_mode: false
+
+- name: Install git
+  ansible.builtin.apt:
+    name: git
+    state: present
+    update_cache: true
+    cache_valid_time: 3600
+    install_recommends: false
+  environment:
+    NEEDRESTART_SUSPEND: "1"   # Ubuntu would otherwise restart services of other software
+  when: adsb__git.rc != 0 and not ansible_check_mode   # apt needs python3-apt to check
+
+- name: Create the directories
+  ansible.builtin.file:
+    path: "{{ item.path }}"
+    state: directory
+    owner: root
+    group: root
+    mode: "{{ item.mode }}"
+  loop:
+    - {path: "{{ adsb_checkout_dir | dirname }}", mode: "0755"}
+    - {path: "{{ adsb__state_file | dirname }}", mode: "0700"}      # shared with the other realsystem roles: the same mode in all
+  loop_control: {label: "{{ item.path }}"}
+
+# Without force: local changes in the checkout stop the run.
+- name: Fetch the repository
+  ansible.builtin.git:
+    repo: "{{ adsb_repo_url }}"
+    dest: "{{ adsb_checkout_dir }}"
+    version: "{{ adsb_version }}"
+    force: false
+  register: adsb__repo
+  when: not (ansible_check_mode and adsb__git.rc != 0)
+
+- name: Work out what would change
+  ansible.builtin.set_fact:
+    adsb__salt: "{{ adsb__state.salt | default(lookup('ansible.builtin.password', '/dev/null', length=32, chars=['ascii_letters', 'digits'])) }}"
+    adsb__commit: "{{ adsb__repo.after | default(adsb_version, true) }}"
+  no_log: true
+
+- name: Fingerprint the settings
+  ansible.builtin.set_fact:
+    adsb__sha256: "{{ (adsb__salt ~ lookup('ansible.builtin.template', 'adsb-node.conf.j2')) | hash('sha256') }}"
+  no_log: true
+
+- name: See whether the node still runs what was installed
+  ansible.builtin.shell: |
+    [ "$(docker inspect -f '{% raw %}{{.State.Running}} {{.Config.Image}}{% endraw %}' ultrafeeder 2>/dev/null)" = "true $IMAGE" ] || echo "the container does not run"
+    systemctl is-active --quiet adsb-health.timer || echo "the health timer does not run"
+    curl -fs -o /dev/null --max-time 10 "http://$ADDRESS:$PORT/data/aircraft.json" || echo "the web port does not answer"
+  environment:
+    IMAGE: "{{ adsb_image }}"
+    ADDRESS: "{{ '127.0.0.1' if adsb_bind_address in ['', '0.0.0.0'] else adsb_bind_address }}"
+    PORT: "{{ adsb_port }}"
+  register: adsb__health
+  changed_when: false
+  check_mode: false
+  when: adsb__state | length > 0
+
+# Before the installer, so that a failed run leaves a config that differs from the recorded one and the next run tries again.
+- name: Write the node config
+  ansible.builtin.template:
+    src: adsb-node.conf.j2
+    dest: "{{ adsb__conf_file }}"
+    owner: root
+    group: root
+    mode: "0600"
+    backup: "{{ adsb__state | length == 0 }}"   # a config written by hand before the first run
+  diff: false
+  no_log: true
+  register: adsb__conf
+
+- name: Collect the reasons to run the installer
+  ansible.builtin.set_fact:
+    adsb__reasons: "{{ adsb__candidates | select | list }}"
+  vars:
+    adsb__old: "{{ adsb__state.settings | default({}) }}"
+    adsb__new: "{{ adsb__conf_public | dict2items | items2dict }}"
+    adsb__differ: >-
+      {%- set out = [] -%}
+      {%- for key, value in adsb__new.items() if adsb__old and adsb__old[key] | default('') | string != value | string -%}
+      {%-   set _ = out.append(key ~ ': ' ~ (adsb__old[key] | default('unset')) ~ ' -> ' ~ value) -%}
+      {%- endfor -%}
+      {{ out }}
+    adsb__candidates:
+      - "{{ 'no successful run is recorded' if not adsb__state else '' }}"
+      - "{{ 'version ' ~ adsb__state.version ~ ' -> ' ~ adsb__commit if adsb__state and adsb__state.version != adsb__commit else '' }}"
+      - "{{ 'settings ' ~ adsb__differ | join(', ') if adsb__differ else '' }}"
+      - "{{ 'private settings changed' if adsb__state and adsb__state.settings_sha256 != adsb__sha256 and not adsb__differ else '' }}"
+      - "{{ 'the checkout changed' if adsb__repo is changed and adsb__state and adsb__state.version == adsb__commit else '' }}"
+      - "{{ 'the config on the node differed' if adsb__conf is changed and adsb__state and adsb__state.settings_sha256 == adsb__sha256 else '' }}"
+      - "{{ 'adsb_force_install is set' if adsb_force_install | bool else '' }}"
+      - "{{ adsb__health.stdout_lines | default([]) | join(', ') }}"
+
+- name: Say why the installer runs
+  ansible.builtin.debug:
+    msg: "{{ 'would run' if ansible_check_mode else 'runs' }}: {{ adsb__reasons | join('; ') }}"
+  when: adsb__reasons | length > 0
+  changed_when: ansible_check_mode
+
+- name: Run the installer
+  ansible.builtin.command:
+    cmd: "{{ adsb_checkout_dir }}/node/provision.sh"
+  when: adsb__reasons | length > 0
+  changed_when: true
+
+- name: Check the node
+  ansible.builtin.include_tasks: verify.yml
+  when: not ansible_check_mode
+
+# Only a node that passed the checks is recorded.
+- name: Record the state
+  ansible.builtin.copy:
+    content: >-
+      {{ {'version': adsb__commit, 'salt': adsb__salt, 'settings_sha256': adsb__sha256, 'settings': adsb__conf_public,
+          'time': now(utc=true, fmt='%Y-%m-%dT%H:%M:%SZ')} | to_nice_json }}
+    dest: "{{ adsb__state_file }}"
+    owner: root
+    group: root
+    mode: "0600"
+  diff: false
+  no_log: true
+  when: adsb__reasons | length > 0 and not ansible_check_mode

@@ -5,26 +5,34 @@
 #   .env              compose variables (TZ, ports, profiles, keys)
 #   ultrafeeder.env   ultrafeeder settings; only variables that are set appear
 #                     here, so unset options never reach the container as ""
+#
+# Every ${NAME:-default} below keeps its default unless the node config sets it.
+# Shared hosts (SHARED_HOST=1) add docker-compose.shared.yml and, while the radio
+# is plugged in, docker-compose.radio.yml through COMPOSE_FILE in .env.
 name: adsb
 
 services:
   ultrafeeder:
-    image: ghcr.io/sdr-enthusiasts/docker-adsb-ultrafeeder:latest
+    image: ${ULTRAFEEDER_IMAGE:-ghcr.io/sdr-enthusiasts/docker-adsb-ultrafeeder:latest}
     container_name: ultrafeeder
     hostname: ultrafeeder
     restart: unless-stopped
+    # 0 = no limit
+    cpus: ${CPU_LIMIT:-0}
+    cpu_shares: ${CPU_SHARES:-0}
+    mem_limit: ${MEMORY_LIMIT:-0}
     device_cgroup_rules:
       - "c 189:* rwm"
     ports:
-      - "8080:80"        # tar1090 map + graphs1090 (reach it over the tailnet)
+      - "${WEB_BIND:+${WEB_BIND}:}${WEB_PORT:-8080}:80"   # tar1090 map + graphs1090 (reach it over the tailnet)
     env_file:
       - ./ultrafeeder.env
     environment:
       - TZ=${FEEDER_TZ}
-      - READSB_DEVICE_TYPE=rtlsdr
+      - READSB_DEVICE_TYPE=${RADIO_TYPE-rtlsdr}   # empty = no USB radio on this node
       - READSB_RX_LOCATION_ACCURACY=2
       - READSB_STATS_RANGE=true
-      - UPDATE_TAR1090=true
+      - UPDATE_TAR1090=${UPDATE_TAR1090:-true}
       - TAR1090_DISABLEIPV6=true
       - MAX_GLOBE_HISTORY=1
     volumes:
@@ -41,13 +49,16 @@ services:
 
   piaware:
     profiles: ["piaware"]
-    image: ghcr.io/sdr-enthusiasts/docker-piaware:latest
+    image: ${PIAWARE_IMAGE:-ghcr.io/sdr-enthusiasts/docker-piaware:latest}
     container_name: piaware
     restart: unless-stopped
+    cpus: ${CPU_LIMIT:-0}
+    cpu_shares: ${CPU_SHARES:-0}
+    mem_limit: ${MEMORY_LIMIT:-0}
     depends_on:
       - ultrafeeder
     ports:
-      - "8081:8080"
+      - "${WEB_BIND:+${WEB_BIND}:}${PIAWARE_PORT:-8081}:8080"
     environment:
       - TZ=${FEEDER_TZ}
       - BEASTHOST=ultrafeeder
@@ -60,13 +71,16 @@ services:
 
   fr24:
     profiles: ["fr24"]
-    image: ghcr.io/sdr-enthusiasts/docker-flightradar24:latest
+    image: ${FR24_IMAGE:-ghcr.io/sdr-enthusiasts/docker-flightradar24:latest}
     container_name: fr24
     restart: unless-stopped
+    cpus: ${CPU_LIMIT:-0}
+    cpu_shares: ${CPU_SHARES:-0}
+    mem_limit: ${MEMORY_LIMIT:-0}
     depends_on:
       - ultrafeeder
     ports:
-      - "8754:8754"
+      - "${WEB_BIND:+${WEB_BIND}:}${FR24_PORT:-8754}:8754"
     environment:
       - TZ=${FEEDER_TZ}
       - BEASTHOST=ultrafeeder

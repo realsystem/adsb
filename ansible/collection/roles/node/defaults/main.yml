@@ -1,0 +1,48 @@
+---
+# Every option is described in meta/argument_specs.yml. Required, without a default:
+# adsb_version, adsb_latitude, adsb_longitude, adsb_altitude_m.
+adsb_repo_url: https://github.com/realsystem/adsb.git
+adsb_checkout_dir: /opt/realsystem/adsb
+adsb_allow_unpinned: false
+adsb_force_install: false
+
+adsb_shared_host: true
+adsb_allow_reboot: false
+adsb_auto_update: false
+
+adsb_port: 8080
+adsb_bind_address: 0.0.0.0
+adsb_piaware_port: 8081
+adsb_fr24_port: 8754
+
+adsb_require_radio: true
+adsb_sdr_serial: ""
+adsb_sdr_gain: auto
+adsb_sdr_ppm: ""
+adsb_sdr_biastee: false
+adsb_network_source: ""
+
+adsb_cpus: 1.0
+adsb_cpu_shares: 256
+adsb_memory: 768m
+
+adsb_mlat_user: "{{ inventory_hostname_short | regex_replace('[^A-Za-z0-9_-]', '-') }}"
+adsb_timezone: UTC
+adsb_feed_adsbfi: true
+adsb_feed_airplaneslive: true
+adsb_feed_adsblol: true
+adsb_mlat_enable: true
+adsb_beast_reduce_interval: 0.5
+adsb_piaware_enable: false
+adsb_piaware_feeder_id: ""
+adsb_fr24_enable: false
+adsb_fr24_sharing_key: ""
+
+# Pinned builds. The digest decides; the tag is for people.
+adsb_image: ghcr.io/sdr-enthusiasts/docker-adsb-ultrafeeder:latest-build-1009@sha256:6a00e41d1970e565c763647c105d47244277ea064e064b54cf49d6e3396b1203
+adsb_piaware_image: ghcr.io/sdr-enthusiasts/docker-piaware:latest-build-685@sha256:4023d74efe9158f0a9cdaf443a2ecc363345084c669be20e9facf8f5ede9636a
+adsb_fr24_image: ghcr.io/sdr-enthusiasts/docker-flightradar24:latest-build-878@sha256:876b92ef72061449d4935657f824a8964f15d0a78740233eefd010495ff24656
+adsb_update_tar1090: false
+
+adsb_verify_retries: 12
+adsb_verify_delay: 15
