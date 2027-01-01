@@ -69,6 +69,8 @@ ok "bench-check.sh works"
 step "no radio, and none required"
 site --limit canary -e adsb_network_source= -e adsb_require_radio=false || die "a missing radio is an error although none is required"
 grep -q "ADS-B node: waiting for the radio" "$WORK/last" || die "no report"
+site --limit canary -e adsb_network_source= -e adsb_require_radio=false || die "the same again"
+[[ "$(changed adsb-home)" == 0 ]] || die "without a radio the installer runs each time"
 if site --limit canary -e adsb_network_source= -e adsb_require_radio=true; then die "a required radio is missing, but it passed"; fi
 ok "a missing radio is reported, or refused when it is required"
 site --limit canary || die "back to the network source"
