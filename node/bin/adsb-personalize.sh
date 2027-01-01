@@ -13,12 +13,20 @@ done
 
 log() { logger -t adsb-personalize "$*"; echo "$*"; }
 
-# Load as data (same parser rules as adsb-render): only KEY=value lines.
+# Load as data: only KEY=value lines. A comment starts at the beginning of a line or after a space, because a Wi-Fi
+# password may contain "#". In double quotes everything belongs to the value.
 declare -A C=()
+quoted='^[[:space:]]*"(.*)"[[:space:]]*(#[^"]*)?$'
 while IFS= read -r line || [[ -n "$line" ]]; do
-  line="${line%%#*}"; line="${line%"${line##*[![:space:]]}"}"
-  [[ "$line" == *=* ]] || continue
-  k="${line%%=*}"; v="${line#*=}"; k="${k//[[:space:]]/}"; v="${v#"${v%%[![:space:]]*}"}"
+  line="${line%$'\r'}"
+  [[ "$line" == *=* && ! "$line" =~ ^[[:space:]]*# ]] || continue
+  k="${line%%=*}"; v="${line#*=}"; k="${k//[[:space:]]/}"
+  if [[ "$v" =~ $quoted ]]; then
+    v="${BASH_REMATCH[1]}"
+  else
+    [[ "$v" != [[:space:]]#* ]] || v=""
+    v="${v%%[[:space:]]#*}"; v="${v#"${v%%[![:space:]]*}"}"; v="${v%"${v##*[![:space:]]}"}"
+  fi
   [[ "$k" =~ ^[A-Z0-9_]+$ ]] && C["$k"]="$v"
 done < "$SRC"
 
