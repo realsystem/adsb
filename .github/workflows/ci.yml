@@ -20,17 +20,21 @@ jobs:
     timeout-minutes: 15
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          persist-credentials: false
       - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0  # v7.1.0
         with:
           python-version: "3.13"
       - name: Install tooling
         run: pip install -r tests/requirements.txt
       - name: shellcheck
-        run: shellcheck -x -e SC2015 node/provision.sh node/bin/*.sh scripts/*.sh ha-addon/*/*.sh tests/node/*.sh
+        run: shellcheck -x -e SC2015 node/provision.sh node/bin/*.sh scripts/*.sh tests/*.sh ha-addon/*/*.sh tests/node/*.sh
       - name: The add-on bundles the current renderer
         run: scripts/check-addon-sync.sh
       - name: Without a new option the containers are the same as ever
         run: tests/defaults.sh
+      - name: First-boot setup
+        run: tests/personalize.sh
       - name: yamllint
         run: yamllint .
       - name: Build and install the collection
@@ -52,16 +56,17 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - {test: shared, ansible: "ansible-core>=2.19,<2.20"}
-          - {test: shared, ansible: "ansible-core>=2.17,<2.18"}
-          - {test: fleet, ansible: "ansible-core>=2.19,<2.20"}
+          - {test: shared, ansible: "ansible-core==2.22.1", python: "3.13"}
+          - {test: shared, ansible: "ansible-core>=2.17,<2.18", python: "3.12"}   # the oldest that meta/runtime.yml allows
+          - {test: fleet, ansible: "ansible-core==2.22.1", python: "3.13"}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
         with:
           fetch-depth: 0       # the test machine clones this repository
+          persist-credentials: false
       - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0  # v7.1.0
         with:
-          python-version: "3.12"
+          python-version: ${{ matrix.python }}
       - name: Install Ansible
         run: pip install "${{ matrix.ansible }}"
       - name: Converge, second run, changes, failures
