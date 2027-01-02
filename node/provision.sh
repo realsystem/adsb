@@ -33,6 +33,20 @@ install_units() { # name...
   systemctl daemon-reload
 }
 
+flight_log() { # FLIGHT_LOG=1: save the aircraft seen to CSV files in /var/lib/adsb-flightlog
+  if [[ "$(conf FLIGHT_LOG)" == 1 ]]; then
+    say "flight log"
+    command -v python3 >/dev/null || apt-get install -y -qq --no-install-recommends python3 >/dev/null
+    install -m 0755 "$REPO_DIR/node/bin/adsb-flightlog.py" /usr/local/sbin/adsb-flightlog
+    install_units adsb-flightlog.service
+    systemctl enable adsb-flightlog.service
+    systemctl restart adsb-flightlog.service      # reads its settings at the start
+  elif [[ -e /etc/systemd/system/adsb-flightlog.service ]]; then
+    say "flight log off (its files stay)"
+    systemctl disable --now adsb-flightlog.service
+  fi
+}
+
 shared_host() {
   local missing=() p f v
   [[ "$GOLDEN" != 1 ]] || { echo "GOLDEN=1 and SHARED_HOST=1 exclude each other" >&2; exit 1; }
@@ -71,6 +85,8 @@ shared_host() {
   else
     systemctl enable --now adsb-update.timer
   fi
+
+  flight_log
 
   for f in /etc/systemd/system.conf.d/watchdog.conf /etc/apt/apt.conf.d/52adsb-unattended \
            /etc/modprobe.d/blacklist-rtlsdr.conf /etc/systemd/journald.conf.d/adsb.conf; do
@@ -204,6 +220,7 @@ if [[ -r /etc/adsb-node.conf ]]; then
   /usr/local/sbin/adsb-render /etc/adsb-node.conf
   (cd "$ADSB_DIR" && docker compose pull --quiet && docker compose up -d --remove-orphans)
   systemctl start adsb-health.timer adsb-update.timer   # enabled above; without this they wait for a reboot
+  flight_log
 else
   say "no /etc/adsb-node.conf yet: copy node/node.env.example there, fill it in, re-run"
 fi

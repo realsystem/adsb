@@ -9,3 +9,4 @@ ansible/inventory.ini
 ansible/host_vars/
 ansible/group_vars/
 windows/node.conf
+__pycache__/

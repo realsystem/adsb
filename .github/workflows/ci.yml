@@ -33,6 +33,8 @@ jobs:
         run: scripts/check-addon-sync.sh
       - name: Without a new option the containers are the same as ever
         run: tests/defaults.sh
+      - name: Flight log
+        run: python3 tests/flightlog.py
       - name: First-boot setup
         run: tests/personalize.sh
       - name: yamllint

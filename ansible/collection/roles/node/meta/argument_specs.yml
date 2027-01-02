@@ -136,6 +136,11 @@ argument_specs:
         type: bool
         default: false
         description: Let the container download the newest map files at every start. Undoes part of the pinning.
+      adsb_flight_log:
+        type: bool
+        default: false
+        description: Save the aircraft seen to CSV files in /var/lib/adsb-flightlog, about 2 MB a day, with the days of C(adsb_timezone).
+      adsb_flight_log_days: {type: int, default: 0, description: Remove files of the flight log older than this many days. 0 keeps all.}
       adsb_verify_retries: {type: int, default: 12, description: How often the checks try before they fail.}
       adsb_verify_delay: {type: int, default: 15, description: Seconds between two tries.}
   validate:
