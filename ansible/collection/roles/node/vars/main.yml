@@ -38,6 +38,8 @@ adsb__conf_public:
   PIAWARE_IMAGE: "{{ adsb_piaware_image }}"
   FR24_IMAGE: "{{ adsb_fr24_image }}"
   UPDATE_TAR1090: "{{ adsb_update_tar1090 | bool | ternary('true', 'false') }}"
+  FLIGHT_LOG: "{{ adsb_flight_log | bool | ternary('1', '0') }}"
+  FLIGHT_LOG_DAYS: "{{ adsb_flight_log_days }}"
 adsb__conf_private:
   FEEDER_LAT: "{{ adsb_latitude }}"
   FEEDER_LON: "{{ adsb_longitude }}"

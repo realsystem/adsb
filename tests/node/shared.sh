@@ -153,6 +153,28 @@ on /usr/local/sbin/adsb-health
 [[ "$(on cat /var/lib/adsb-health/fails)" == 0 ]] || die "health check fails while receiving"
 ok "health check passes"
 
+step "flight log"
+LOGGED=("${SRC[@]}" -e adsb_flight_log=true -e adsb_flight_log_days=30)
+run "switched on" "${LOGGED[@]}"
+says "FLIGHT_LOG: 0 -> 1"
+[[ "$(started)" == "$now" ]] || die "the container was restarted"
+# shellcheck disable=SC2016
+on sh -c 'for _ in $(seq 20); do cat /var/lib/adsb-flightlog/track_*.csv 2>/dev/null | grep -q ",[0-9a-f]\{6\}," && exit 0; sleep 1; done; journalctl -u adsb-flightlog --no-pager; exit 1' || die "no aircraft in the flight log"
+ok "aircraft are written"
+run "second run" "${LOGGED[@]}"; unchanged
+on systemctl stop adsb-flightlog
+on sh -c 'grep -qE "^[0-9a-f]{6}," /var/lib/adsb-flightlog/aircraft_*.csv' || die "no summary when it stops"
+ok "the day's summary is written when it stops"
+refuse "verify notices that it does not run" "The flight log does not run" -e entry=verify "${LOGGED[@]}"
+run "the next run starts it" "${LOGGED[@]}"
+says "the flight log does not run"
+# shellcheck disable=SC2016
+[[ "$(on sh -c 'stat -c %u /proc/$(systemctl show -p MainPID --value adsb-flightlog)')" != 0 ]] || die "runs as root"
+run "switched off" "${SRC[@]}"
+! on systemctl is-active -q adsb-flightlog || die "still runs"
+on sh -c 'ls /var/lib/adsb-flightlog/track_*.csv' >/dev/null || die "its files are gone"
+ok "switched off, its files stay"
+
 step "settings change"
 CHG=("${SRC[@]}" -e adsb_port=8090 -e adsb_memory=512m -e adsb_cpus=0.5)
 run "port and limits" "${CHG[@]}"

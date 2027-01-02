@@ -40,6 +40,8 @@
         msg: adsb_timezone must be a time zone name such as UTC or America/New_York
       - ok: "{{ adsb_beast_reduce_interval | string is match('^[0-9]+(\\.[0-9]+)?$') and adsb_beast_reduce_interval | float < 15 }}"
         msg: adsb_beast_reduce_interval must be between 0 and 14.999
+      - ok: "{{ adsb_flight_log_days | string is match('^[0-9]+$') }}"
+        msg: adsb_flight_log_days must be a number of days, 0 to keep all
       - ok: "{{ [adsb_image, adsb_piaware_image, adsb_fr24_image] | reject('match', '^[a-z0-9][A-Za-z0-9./:@_-]+$') | length == 0 }}"
         msg: adsb_image, adsb_piaware_image and adsb_fr24_image must be image names
 

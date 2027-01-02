@@ -46,6 +46,20 @@
     fail_msg: A timer of the node does not run. See 'systemctl list-timers "adsb-*"' on the node.
     quiet: true
 
+- name: The flight log runs
+  ansible.builtin.command: systemctl status --no-pager --lines=0 adsb-flightlog.service
+  register: adsb__flight_log
+  changed_when: false
+  check_mode: false
+  failed_when: false
+  when: adsb_flight_log | bool
+
+- name: Report a flight log that does not run
+  ansible.builtin.assert:
+    that: adsb__flight_log is skipped or adsb__flight_log.rc == 0
+    fail_msg: The flight log does not run. See 'journalctl -u adsb-flightlog' on the node.
+    quiet: true
+
 # Through the address a client uses, not only the loopback, when the node listens on all of them.
 - name: The web port answers
   ansible.builtin.uri:
